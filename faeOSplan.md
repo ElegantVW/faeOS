@@ -8,7 +8,7 @@
 
 ## Goal
 
-**faeOS — a complete OS.** The suite on this Arch box is the fast house (CLI/TUI, pink, `scroll`). The product is a **kernel we write**, with that suite as userspace.
+**Grove — a complete house.** Spoken name Grove. This file still lives in the `faeOS` git kit. The suite on this Arch box is the fast house (CLI/TUI, pink, `scroll`). The product is a **kernel we write**, with that suite as userspace.
 
 - Today: terminal apps, discoverable via `scroll`, privacy-first, offline-first (local LLM, local mail, no telemetry).
 - Next long track: own kernel (`~/kindling`, **Kindling**). It boots (QEMU + iron). Daily life stays this suite on Arch until the suite is a guest.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# install.sh — install faeos onto this machine (source-only kit + optional builds)
+# install.sh — install the Grove kit onto this machine (source-only + optional builds)
+# GitHub repo is still ElegantVW/faeOS. Engines still land in ~/.local/lib/faeos/.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
