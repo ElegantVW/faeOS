@@ -19,6 +19,7 @@ CP437-safe text. PNGs are derived, never the source of truth.
 | Grove / faeOS | `faeOS/assets/sigils/grove.txt` (clearing) | Violet 5 (`35`) |
 | Kur | `kur/assets/sigils/kur.txt` (canonical; faeOS keeps a working copy) (three lines 5-7-5) | Moon 15 (`97`) |
 | Magpie | `faeOS/assets/sigils/magpie.txt` (forked feather) | Periwinkle 9 (`94`) |
+| Knock | `po33-loader/assets/sigils/knock.txt` (a door); faeOS keeps a working copy | Bright green 10 (`92`) |
 
 Night (`40` bg) behind all. Lilac stays Kindling's first-glyph color.
 

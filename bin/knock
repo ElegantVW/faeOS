@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# knock — thin launcher. An instrument, not a menagerie app.
+# Discovery: KNOCK_BIN → ~/.local/lib/faeos/knock → release binary beside the source
+set -euo pipefail
+
+if [[ -n "${KNOCK_BIN:-}" && -x "${KNOCK_BIN}" ]]; then
+  exec "$KNOCK_BIN" "$@"
+fi
+
+LIB="$HOME/.local/lib/faeos/knock"
+if [[ -x "$LIB" ]]; then
+  exec "$LIB" "$@"
+fi
+
+here="$(cd "$(dirname "$0")" && pwd)"
+candidates=(
+  "$HOME/po33-loader/target/release/knock"
+  "$HOME/po33-loader/target/release/knock.exe"
+  "$(cd "$here/../../.." && pwd)/po33-loader/target/release/knock"
+  "$(cd "$here/../../.." && pwd)/po33-loader/target/release/knock.exe"
+)
+for bin in "${candidates[@]}"; do
+  if [[ -x "$bin" ]]; then
+    exec "$bin" "$@"
+  fi
+done
+
+echo "knock: engine not built yet." >&2
+echo "  build:  git clone https://github.com/ElegantVW/po33-loader.git ~/po33-loader" >&2
+echo "          cd ~/po33-loader && cargo build --release" >&2
+exit 127

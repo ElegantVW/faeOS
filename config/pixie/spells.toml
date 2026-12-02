@@ -63,3 +63,7 @@ confirm = false
 [spells.reflection]
 bin = "reflection"
 confirm = false
+
+[spells.knock]
+bin = "knock"
+confirm = false
