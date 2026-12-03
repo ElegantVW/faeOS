@@ -26,7 +26,7 @@ This page is the canonical integration contract for:
 
 ## Discovery order (every launcher)
 
-1. Env override: `BULWARK_BIN`, `FAIRY_BIN`, `SEAL_BIN`, `HEARTH_BIN`, `RIFT_BIN`, `PIXIE_BIN`, `SPELLBOOK_BIN`
+1. Env override: `BULWARK_BIN`, `FAIRY_BIN`, `SEAL_BIN`, `HEARTH_BIN`, `RIFT_BIN`, `PIXIE_BIN`, `SPELLBOOK_BIN`, `KNOCK_BIN`
 2. `~/.local/lib/faeos/<name>`
 3. Sibling / known release tree (e.g. `~/bulwark/target/release/bulwark`)
 4. Clear error with a one-line build hint (exit 127)
@@ -46,6 +46,9 @@ cd ~/bulwark && ./build.sh install   # installs house (bulwark) + glass (seal)
 
 git clone git@github.com:ElegantVW/fairy-lantern.git ~/fairy-lantern
 cd ~/fairy-lantern && ./build.sh install
+
+git clone https://github.com/ElegantVW/po33-loader.git ~/po33-loader
+cd ~/po33-loader && ./build.sh install   # knock, the PO-33 instrument
 
 # 3. In-tree guest / terminal (optional, incomplete)
 cd ~/faeos && ./install.sh --build
@@ -78,6 +81,7 @@ cd ~/faeos && ./install.sh --build --build-engines
 | Siren | mpv (local); follow needs speaker LAN + `:8899`; Ether writes `~/.config/ether/heos.json` | installer warns; cast needs LAN HEOS + minidlna |
 | Goblin | TLS network; OS keyring or `0600` secrets file | summon guides; never in JSON/logs |
 | Fairy Lantern | `pw-cat` or `aplay`; user-supplied ROMs | sine fallback; no ROMs in git |
+| Knock | a stereo output (WASAPI, Core Audio, or ALSA) | no speaker in CI; the window still builds |
 | Knock | a stereo output device; packs stay on disk | the window says which output is missing |
 | Mourama | LAN/Tailscale; `:4747` stays off the internet | single-player against yourself |
 | kindling | nasm, qemu, edk2-ovmf, nightly Rust | build fails loud at `make` |

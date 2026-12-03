@@ -20,7 +20,7 @@ Usage: ./install.sh [options]
                     (or from kit vendor if present). Needed if you don't install
                     system llama-cpp / have a bundled llama-server.
   --build           Build in-tree Rust engines (hearth, rift) if present; seal lives in ~/bulwark/glass
-  --build-engines   If ~/bulwark or ~/fairy-lantern exist, run their build.sh install
+  --build-engines   If ~/bulwark, ~/fairy-lantern, or ~/po33-loader exist, run their build.sh install
   --enable-llm      Hint for on-demand AI (menagerie) — no boot service
   --no-zsh          Don't touch ~/.zshrc
   -h, --help        This help
@@ -156,6 +156,12 @@ if (( DO_BUILD_ENGINES )); then
     else
       echo "    (no ~/fairy-lantern — clone ElegantVW/fairy-lantern to enable)"
     fi
+    if [[ -x "$HOME/po33-loader/build.sh" ]]; then
+      echo "    → knock"
+      "$HOME/po33-loader/build.sh" install || echo "    WARN: knock build failed" >&2
+    else
+      echo "    (no ~/po33-loader — clone ElegantVW/po33-loader to enable)"
+    fi
   fi
 fi
 
@@ -201,6 +207,11 @@ if [[ -x "$HOME/.local/lib/faeos/fairy" ]]; then
   echo "  fairy-lantern: OK"
 else
   echo "  fairy-lantern: missing — git clone …/fairy-lantern.git ~/fairy-lantern && ./build.sh install"
+fi
+if [[ -x "$HOME/.local/lib/faeos/knock" ]]; then
+  echo "  knock:         OK"
+else
+  echo "  knock:         missing — git clone …/po33-loader.git ~/po33-loader && ./build.sh install"
 fi
 echo
 echo "Deps (install via package manager):"
