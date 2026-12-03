@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# knock — thin launcher. An instrument, not a menagerie app.
+# knock — launcher.
 # Discovery: KNOCK_BIN → ~/.local/lib/faeos/knock → release binary beside the source
 set -euo pipefail
 

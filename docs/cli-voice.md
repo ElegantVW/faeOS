@@ -25,7 +25,7 @@ Machine form is always valid. Human form is optional sugar.
 
 ### Knock (instrument — PO-33)
 
-Bare `knock` opens the window. There is no subcommand. Human form is the same word: open Knock. It is not asked to think, and it is not in the menagerie.
+Bare `knock` opens the window.
 
 ### Siren (aware — music)
 

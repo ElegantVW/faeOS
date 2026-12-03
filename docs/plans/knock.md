@@ -1,6 +1,6 @@
 # Knock — sixteen pads for a PO-33
 
-**Role:** Play sound into a Teenage Engineering PO-33. An instrument, not a mind. No model, no port, not in the menagerie. Pixie starts it with the house spell `knock`.
+**Role:** Sixteen pads for a PO-33. Pixie starts it with `knock`.
 
 **Repo:** [ElegantVW/po33-loader](https://github.com/ElegantVW/po33-loader) → clone to `~/po33-loader`. Command `knock`. The repo path stays `po33-loader`.
 
@@ -34,4 +34,4 @@ Click a filled melodic pad and it plays. Under a drum pad, click a filled hit an
 
 Arrow keys move through the list after a file row is clicked. The bar on the right of the list scrolls it. **Preview** plays each short file as the selection moves.
 
-Pack output is whichever stereo device was chosen. A choice is kept, including a monitor. Knock does not change the computer's volume, does not open the network, and does not invent a new modem file.
+Pack output is whichever stereo device was chosen. A choice is kept, including a monitor. The volume stays where you set it. The PO needs it loud.
