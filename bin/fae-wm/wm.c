@@ -495,19 +495,29 @@ static void on_keypress(XKeyEvent *ev)
     if (!b) return;
     if (b->act == ACT_RELOAD) {
         /* Re-exec: config + binds + autostart re-applied fresh. If the
-         * exec itself fails (deleted binary, ENOMEM), reopen the display
-         * and keep the session alive — dying here takes every client. */
+         * exec itself fails (deleted binary, ENOMEM), the old display's
+         * WM state died with it — grabs, root selections, the dock are
+         * gone, and patching those up piecemeal is how zombie WMs happen.
+         * Instead: reopen the display and restart the whole WM in-process;
+         * wm_run re-adopts every window that is still mapped. */
         char exe[1024];
         ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
         if (r > 0) {
             exe[r] = 0;
             XCloseDisplay(W.dpy);
             execl(exe, exe, (char *)NULL);
-            wmlog("reload exec failed (%s), staying alive", exe);
-            W.dpy = XOpenDisplay(NULL);
-            if (!W.dpy) _exit(1);
-            W.scr = DefaultScreen(W.dpy);
-            W.root = DefaultRootWindow(W.dpy);
+            wmlog("reload exec failed (%s), restarting in-process", exe);
+            {
+                Display *nd = XOpenDisplay(NULL);
+                if (!nd) _exit(1);
+                if (wake_pipe[0] >= 0) {
+                    close(wake_pipe[0]);
+                    close(wake_pipe[1]);
+                    wake_pipe[0] = wake_pipe[1] = -1;
+                }
+                wm_run(nd, DefaultScreen(nd), CFG);
+            }
+            _exit(1);   /* wm_run only returns on failure above */
         }
         return;
     }

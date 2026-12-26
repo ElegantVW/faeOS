@@ -272,13 +272,15 @@ static void emit_closed(uint32_t id, uint32_t reason)
 static void notif_close(notif_t *n, uint32_t reason)
 {
     notif_t **pp;
+    uint32_t id;
     if (!n) return;
+    id = n->id;
     for (pp = &notifs; *pp; pp = &(*pp)->next)
         if (*pp == n) break;
     if (*pp) *pp = n->next;
-    notif_destroy(n);
     relayout();
-    emit_closed(n->id, reason);
+    notif_destroy(n);
+    emit_closed(id, reason);
 }
 
 static notif_t *notif_create(const char *app, const char *summary,
