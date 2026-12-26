@@ -29,9 +29,8 @@ python
 git
 openssh
 
-# House AP — `ether ap` runs iw + hostapd directly (NetworkManager-free)
-hostapd
-dnsmasq
+# House AP is ether's nl80211 daemon (no hostapd). dnsmasq is unused on that path.
+# dnsmasq
 
 # Lock screen
 xprintidle

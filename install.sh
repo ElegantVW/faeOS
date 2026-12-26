@@ -20,7 +20,7 @@ Usage: ./install.sh [options]
   --with-libs       Copy llama.cpp libs from this machine's ~/.local/lib/pixie
                     (or from kit vendor if present). Needed if you don't install
                     system llama-cpp / have a bundled llama-server.
-  --build           Build in-tree Rust engines (hearth, rift) if present; seal lives in ~/bulwark/glass
+  --build           Build in-tree Rust engines (hearth, rift) if present; ether lives in ~/ether; seal lives in ~/bulwark/glass
   --build-engines   If ~/bulwark, ~/fairy-lantern, or ~/po33-loader exist, run their build.sh install
   --enable-llm      Hint for on-demand AI (menagerie) — no boot service
   --no-zsh          Don't touch ~/.zshrc
@@ -127,7 +127,7 @@ if (( WITH_LIBS )); then
 fi
 
 if (( DO_BUILD )); then
-  echo "==> build in-tree engines (hearth / rift; seal lives in ~/bulwark/glass)"
+  echo "==> build in-tree engines (hearth / rift; ether lives in ~/ether; seal lives in ~/bulwark/glass)"
   if ! command -v cargo >/dev/null 2>&1; then
     echo "    WARN: cargo not found — skip --build" >&2
   else
@@ -137,6 +137,10 @@ if (( DO_BUILD )); then
         "$ROOT/$crate/build.sh" install || echo "    WARN: $crate build failed" >&2
       fi
     done
+    if [[ -x "$HOME/ether/build.sh" ]]; then
+      echo "    → ether (~/ether)"
+      "$HOME/ether/build.sh" install --house || echo "    WARN: ether build failed" >&2
+    fi
   fi
 fi
 
