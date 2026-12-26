@@ -94,8 +94,10 @@ int main(void)
     ok(dock_box_h(&m1, 12) > m1.well + m1.status_h + m1.foot_h,
        "box holds status, wells, footer and frame rules");
     ok(dock_box_h(&m1, 12) == 2 * 12 + m1.status_h + m1.well + m1.foot_h
-       + 3 * m1.band_gap + m1.pad_y + m1.lift,
-       "box reserves both chrome cell rows, the bands and the lift room");
+       + 3 * m1.band_gap + m1.pad_y + m1.lift + m1.hover_over,
+       "box reserves both chrome cell rows, the bands, lift and hover overshoot");
+    ok(m1.hover_over >= 0.18 * (m1.well / 2.0),
+       "hover overshoot reserved above the wells");
     {
         char title[64];
         dock_m_t small = dock_metrics(0.80);

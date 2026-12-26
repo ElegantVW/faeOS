@@ -555,9 +555,10 @@ static void dock_paint(wm_t *wm)
     if (px < mx) px = mx;
     int shelf_y = M.head + M.lift;
     int status_y = shelf_y + title_h + M.band_gap;
-    /* Reserve the hover-lift room inside the frame so a lifted well never
-     * covers the status line. */
-    int well_y = status_y + M.status_h + M.band_gap + M.lift;
+    /* Reserve the full hover envelope inside the frame: lift room plus
+     * the 1.18x scale overshoot, so a highlighted well never covers the
+     * status line. */
+    int well_y = status_y + M.status_h + M.band_gap + M.lift + M.hover_over;
     int foot_y = well_y + M.well + M.band_gap;
     well_rel_y = well_y;
     well_rel_h = M.well;

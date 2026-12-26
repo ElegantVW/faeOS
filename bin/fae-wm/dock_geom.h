@@ -43,7 +43,7 @@ static double dock_scale_next(double s, int dir)
 }
 
 typedef struct {
-    int pad_x, pad_y, gap, tile_w, well, head, mag, lift;
+    int pad_x, pad_y, gap, tile_w, well, head, mag, lift, hover_over;
     int art_pt, mark_pt, lbl_pt, status_pt, foot_pt;
     int status_h, foot_h, band_gap;
     double well_rad, dot_r;
@@ -86,6 +86,10 @@ static dock_m_t dock_metrics(double s)
     if (m.status_h < 12) m.status_h = 12;
     if (m.foot_h < 10) m.foot_h = 10;
     if (m.band_gap < 4) m.band_gap = 4;
+    /* Hover scales the well up to 1.18x about its center: reserve that
+     * overshoot plus a margin above the wells so a highlighted circle
+     * can never reach the status band, even with tall status text. */
+    m.hover_over = (int)(0.18 * (m.well / 2.0) + 0.5) + 2;
     m.well_rad = m.well / 2.0; /* circle */
     m.dot_r = 1.7 * s;
     if (m.dot_r < 1.4) m.dot_r = 1.4;
@@ -118,12 +122,12 @@ static int dock_want_w(int n_slots, const dock_m_t *m)
 
 /* title_h is the chrome title row height (one cell of the status font);
  * the frame's bottom rule row is the same height. The box also reserves
- * the hover-lift room above the wells so a lifted well cannot cover the
- * status line. */
+ * the hover-lift room and the hover scale overshoot above the wells so a
+ * highlighted circle cannot cover the status line. */
 static int dock_box_h(const dock_m_t *m, int title_h)
 {
     return 2 * title_h + m->status_h + m->well + m->foot_h
-         + 3 * m->band_gap + m->pad_y + m->lift;
+         + 3 * m->band_gap + m->pad_y + m->lift + m->hover_over;
 }
 
 static int dock_want_h(const dock_m_t *m, int title_h)
