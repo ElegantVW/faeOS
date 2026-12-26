@@ -116,15 +116,19 @@ static int dock_want_w(int n_slots, const dock_m_t *m)
     }
 }
 
-static int dock_box_h(const dock_m_t *m)
+/* title_h is the chrome title row height (one cell of the status font);
+ * the frame's bottom rule row is the same height. The box also reserves
+ * the hover-lift room above the wells so a lifted well cannot cover the
+ * status line. */
+static int dock_box_h(const dock_m_t *m, int title_h)
 {
-    return 2 * m->status_h + m->status_h + m->band_gap + m->well
-         + m->band_gap + m->foot_h + m->pad_y;
+    return 2 * title_h + m->status_h + m->well + m->foot_h
+         + 3 * m->band_gap + m->pad_y + m->lift;
 }
 
-static int dock_want_h(const dock_m_t *m)
+static int dock_want_h(const dock_m_t *m, int title_h)
 {
-    return m->head + m->lift + dock_box_h(m);
+    return m->head + m->lift + dock_box_h(m, title_h);
 }
 
 /* Uniform scale so a w×h mark sits in the well with `pad` on each side. */

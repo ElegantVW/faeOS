@@ -90,9 +90,12 @@ int main(void)
     ok(dock_want_w(7, &m1) == 14 * 2 + 7 * 52 + 6 * 6, "width follows icons, not a title");
     ok(dock_want_w(3, &m1) < dock_want_w(7, &m1), "fewer tiles, narrower shelf");
     ok(dock_row_start(dock_want_w(3, &m1), 3, &m1) == m1.pad_x, "three tiles fill the shelf");
-    ok(dock_want_h(&m1) > m1.well + m1.head + m1.status_h, "height includes well, head, status");
-    ok(dock_box_h(&m1) > m1.well + m1.status_h + m1.foot_h,
+    ok(dock_want_h(&m1, 12) > m1.well + m1.head + m1.status_h, "height includes well, head, status");
+    ok(dock_box_h(&m1, 12) > m1.well + m1.status_h + m1.foot_h,
        "box holds status, wells, footer and frame rules");
+    ok(dock_box_h(&m1, 12) == 2 * 12 + m1.status_h + m1.well + m1.foot_h
+       + 3 * m1.band_gap + m1.pad_y + m1.lift,
+       "box reserves both chrome cell rows, the bands and the lift room");
     {
         char title[64];
         dock_m_t small = dock_metrics(0.80);

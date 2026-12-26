@@ -505,6 +505,12 @@ static void on_keypress(XKeyEvent *ev)
         ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
         if (r > 0) {
             exe[r] = 0;
+            /* A binary replaced on disk reads as "<path> (deleted)": exec
+             * the real path so an updated ~/bin/fae-wm actually loads. */
+            const char *suffix = " (deleted)";
+            size_t el = strlen(exe), sl = strlen(suffix);
+            if (el > sl && !strcmp(exe + el - sl, suffix))
+                exe[el - sl] = 0;
             XCloseDisplay(W.dpy);
             execl(exe, exe, (char *)NULL);
             wmlog("reload exec failed (%s), restarting in-process", exe);
@@ -625,7 +631,9 @@ static void on_motion(XMotionEvent *ev)
         return;
     }
     if (ev->window == W.root) {
-        /* Bottom edge summons the dock even with no dock window yet. */
+        /* Bottom edge summons the dock even with no dock window yet.
+         * Root motion also clears a stale tile hover. */
+        dock_hover(&W, ev->x_root, ev->y_root);
         dock_edge(&W, ev->x_root, ev->y_root);
         return;
     }

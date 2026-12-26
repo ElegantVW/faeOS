@@ -134,6 +134,7 @@ static int dock_depth;
 static Colormap dock_cmap;
 static int dock_x, dock_y, dock_ww, dock_hh;
 static int dock_hover_idx = -1;
+static int well_rel_y = 0, well_rel_h = 0;
 static int dock_shown = 0;
 static long dock_hide_at = 0;
 static int dock_cur_y = -1;
@@ -488,7 +489,10 @@ static int hit_tile(int x_root, int y_root, int shown)
 {
     if (!M_ready || dock_w == None) return -1;
     int y0 = dock_cur_y >= 0 ? dock_cur_y : dock_y;
-    if (y_root < y0 || y_root >= y0 + dock_hh) return -1;
+    /* Only the wells row (including its lift room) is hittable, not the
+     * status or footer bands. */
+    if (y_root < y0 + well_rel_y - M.lift ||
+        y_root >= y0 + well_rel_y + well_rel_h) return -1;
     int x = dock_x + dock_row_start(dock_ww, shown, &M);
     for (int i = 0; i < shown; i++) {
         if (x_root >= x && x_root < x + M.tile_w) return i;
@@ -515,6 +519,28 @@ static void dock_paint(wm_t *wm)
     int scr = wm->scr;
     M = dock_metrics(live_scale());
     M_ready = 1;
+
+    /* Pango early: the chrome title row is one cell of the status font,
+     * and the box height must reserve it (plus the bottom rule row). */
+    PangoContext *ctx =
+        pango_font_map_create_context(pango_cairo_font_map_get_default());
+    PangoLayout *lay = pango_layout_new(ctx);
+    char f_art[64], f_mark[64], f_lbl[64], f_stat[64], f_foot[64];
+    snprintf(f_art, sizeof f_art, "%s:size=%d", THEME_FONT, M.art_pt);
+    snprintf(f_mark, sizeof f_mark, "%s:size=%d", THEME_FONT, M.mark_pt);
+    snprintf(f_lbl, sizeof f_lbl, "%s:size=%d", THEME_FONT, M.lbl_pt);
+    snprintf(f_stat, sizeof f_stat, "%s:size=%d", THEME_FONT, M.status_pt);
+    snprintf(f_foot, sizeof f_foot, "%s:size=%d", THEME_FONT, M.foot_pt);
+    PangoFontDescription *desc_art = pango_font_description_from_string(f_art);
+    PangoFontDescription *desc_mark = pango_font_description_from_string(f_mark);
+    PangoFontDescription *desc_lbl = pango_font_description_from_string(f_lbl);
+    PangoFontDescription *desc_stat = pango_font_description_from_string(f_stat);
+    PangoFontDescription *desc_foot = pango_font_description_from_string(f_foot);
+    pango_layout_set_single_paragraph_mode(lay, TRUE);
+    pango_layout_set_font_description(lay, desc_stat);
+    int cell_w = 1, title_h = 14;
+    chrome_cell_size(lay, &cell_w, &title_h);
+
     int n_slots = shown + (overflow > 0 ? 1 : 0);
     int want_w = dock_want_w(n_slots, &M);
     int mx, my, mw, mh, max_w, px, target_y;
@@ -522,15 +548,19 @@ static void dock_paint(wm_t *wm)
     max_w = mw - 40;
     if (want_w > max_w) want_w = max_w;
     if (want_w < 120) want_w = 120;
-    int want_h = dock_want_h(&M);
+    int box_h = dock_box_h(&M, title_h);
+    int want_h = dock_want_h(&M, title_h);
     px = mx + (mw - want_w) / 2;
     target_y = my + mh - want_h - 8;
     if (px < mx) px = mx;
-    int box_h = dock_box_h(&M);
     int shelf_y = M.head + M.lift;
-    int status_y = shelf_y + M.status_h;
-    int well_y = status_y + M.status_h + M.band_gap;
+    int status_y = shelf_y + title_h + M.band_gap;
+    /* Reserve the hover-lift room inside the frame so a lifted well never
+     * covers the status line. */
+    int well_y = status_y + M.status_h + M.band_gap + M.lift;
     int foot_y = well_y + M.well + M.band_gap;
+    well_rel_y = well_y;
+    well_rel_h = M.well;
     int first = 0;
     stats_refresh(wm, 1);
 
@@ -590,24 +620,17 @@ static void dock_paint(wm_t *wm)
     dock_ww = want_w;
     dock_hh = want_h;
 
-    if (!dock_buffer_ok(dpy, want_w, want_h)) return;
+    if (!dock_buffer_ok(dpy, want_w, want_h)) {
+        pango_font_description_free(desc_art);
+        pango_font_description_free(desc_mark);
+        pango_font_description_free(desc_lbl);
+        pango_font_description_free(desc_stat);
+        pango_font_description_free(desc_foot);
+        g_object_unref(lay);
+        g_object_unref(ctx);
+        return;
+    }
     cairo_t *cr = cairo_create(dock_surf);
-
-    PangoContext *ctx =
-        pango_font_map_create_context(pango_cairo_font_map_get_default());
-    PangoLayout *lay = pango_layout_new(ctx);
-    char f_art[64], f_mark[64], f_lbl[64], f_stat[64], f_foot[64];
-    snprintf(f_art, sizeof f_art, "%s:size=%d", THEME_FONT, M.art_pt);
-    snprintf(f_mark, sizeof f_mark, "%s:size=%d", THEME_FONT, M.mark_pt);
-    snprintf(f_lbl, sizeof f_lbl, "%s:size=%d", THEME_FONT, M.lbl_pt);
-    snprintf(f_stat, sizeof f_stat, "%s:size=%d", THEME_FONT, M.status_pt);
-    snprintf(f_foot, sizeof f_foot, "%s:size=%d", THEME_FONT, M.foot_pt);
-    PangoFontDescription *desc_art = pango_font_description_from_string(f_art);
-    PangoFontDescription *desc_mark = pango_font_description_from_string(f_mark);
-    PangoFontDescription *desc_lbl = pango_font_description_from_string(f_lbl);
-    PangoFontDescription *desc_stat = pango_font_description_from_string(f_stat);
-    PangoFontDescription *desc_foot = pango_font_description_from_string(f_foot);
-    pango_layout_set_single_paragraph_mode(lay, TRUE);
 
     rgb_t bg = hex_rgb(THEME_BG);
     rgb_t pink = hex_rgb(THEME_PINK);
@@ -631,9 +654,26 @@ static void dock_paint(wm_t *wm)
     pango_layout_set_width(lay, inner_text * PANGO_SCALE);
     pango_layout_set_font_description(lay, desc_stat);
     cairo_set_source_rgba(cr, pink.r, pink.g, pink.b, 0.92);
-    pango_layout_set_text(lay, stats_top, -1);
+    /* Drop trailing stat segments (temp, then HDD, ...) until it fits
+     * the inner width instead of ellipsizing mid-value. Measure natural
+     * size: with ellipsize on, pixel_size is capped at the set width. */
+    char statline[192];
+    snprintf(statline, sizeof statline, "%s", stats_top);
     int stw = 0, sth = 0;
-    pango_layout_get_pixel_size(lay, &stw, &sth);
+    pango_layout_set_ellipsize(lay, PANGO_ELLIPSIZE_NONE);
+    pango_layout_set_width(lay, -1);
+    for (;;) {
+        pango_layout_set_text(lay, statline, -1);
+        pango_layout_get_pixel_size(lay, &stw, &sth);
+        if (stw <= inner_text) break;
+        char *last = NULL, *p = statline;
+        while ((p = strstr(p, " · "))) { last = p; p += 3; }
+        if (!last) break;
+        *last = 0;
+    }
+    pango_layout_set_ellipsize(lay, PANGO_ELLIPSIZE_END);
+    pango_layout_set_width(lay, inner_text * PANGO_SCALE);
+    pango_layout_set_text(lay, statline, -1);
     cairo_move_to(cr, body.x, status_y + (M.status_h - sth) / 2);
     pango_cairo_show_layout(cr, lay);
 
@@ -674,6 +714,7 @@ static void dock_paint(wm_t *wm)
         cairo_scale(cr, sc, sc);
         cairo_translate(cr, -cx, -cy);
 
+        cairo_new_sub_path(cr);
         cairo_arc(cr, cx, cy, crd, 0, 2 * M_PI);
         cairo_set_source_rgb(cr, wellc.r, wellc.g, wellc.b);
         cairo_fill_preserve(cr);
@@ -691,8 +732,10 @@ static void dock_paint(wm_t *wm)
         const sigil_t *sig = tile_sigil(wm, &tiles[i]);
         cairo_set_source_rgb(cr, ink.r, ink.g, ink.b);
         pango_layout_set_font_description(lay, desc_art);
+        int maxw = 0, total = 0, hs[SIG_LINES];
+        double fit = 1.0;
+        int use_art = 0;
         if (sig && sig->nlines > 0) {
-            int maxw = 0, total = 0, hs[SIG_LINES];
             for (int li = 0; li < sig->nlines; li++) {
                 pango_layout_set_text(lay, sig->lines[li], -1);
                 int tw = 0, th = 0;
@@ -701,7 +744,11 @@ static void dock_paint(wm_t *wm)
                 if (tw > maxw) maxw = tw;
                 total += th;
             }
-            double fit = dock_sigil_fit(ww, (double)maxw, (double)total, 4.0);
+            fit = dock_sigil_fit(ww, (double)maxw, (double)total, 4.0);
+            /* Art below ~8 px per line turns to mush: show the initial. */
+            use_art = fit * ((double)total / sig->nlines) >= 8.0;
+        }
+        if (use_art) {
             cairo_save(cr);
             cairo_translate(cr, cx, cy);
             cairo_scale(cr, fit, fit);
@@ -730,6 +777,7 @@ static void dock_paint(wm_t *wm)
 
         if (running && c && !c->minimized) {
             cairo_set_source_rgb(cr, pink.r, pink.g, pink.b);
+            cairo_new_sub_path(cr);
             cairo_arc(cr, cx, dot_y, M.dot_r, 0, 2 * M_PI);
             cairo_fill(cr);
         }
