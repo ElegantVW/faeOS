@@ -33,7 +33,7 @@
 
 typedef struct {
     char name[LAUNCH_NAME_MAX];
-    char exec[LAUNCH_EXEC_MAX + 64];
+    char exec[LAUNCH_EXEC_MAX * 4 + 96];   /* room for shell-quoted terminal wraps */
     int  pin;
 } launch_item_t;
 
@@ -140,8 +140,8 @@ static void scan_dir(const char *dir)
         if (!launch_parse_desktop(body, name, sizeof name, exec, sizeof exec, &term))
             continue;
         if (term) {
-            char wrapped[LAUNCH_EXEC_MAX + 64];
-            snprintf(wrapped, sizeof wrapped, "kitty -e sh -c '%s'", exec);
+            char wrapped[LAUNCH_EXEC_MAX * 4 + 96];
+            launch_wrap_terminal(exec, wrapped, sizeof wrapped);
             add_item(name, wrapped, 0);
         } else {
             add_item(name, exec, 0);

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# nether — same ELF as ether. Never cargo-run the retired kit tree.
+set -euo pipefail
+
+USER_HOME="${HOME}"
+if [[ -n "${SUDO_USER:-}" ]]; then
+  USER_HOME="$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6 || true)"
+  USER_HOME="${USER_HOME:-$HOME}"
+fi
+
+ENGINE_CANDIDATES=(
+  "${NETHER_BIN:-}"
+  "${ETHER_ENGINE:-}"
+  "${ETHER_BIN:-}"
+  "$USER_HOME/.local/lib/faeos/ether"
+  /usr/local/lib/faeos/ether
+  "$USER_HOME/ether/target/release/ether"
+)
+
+pick() {
+  local c
+  for c in "$@"; do
+    [[ -n "$c" && -x "$c" ]] || continue
+    printf '%s\n' "$c"
+    return 0
+  done
+  return 1
+}
+
+eng="$(pick "${ENGINE_CANDIDATES[@]}")" || {
+  echo "nether: engine not built yet." >&2
+  echo "  build:  cd ~/ether && ./build.sh install --house" >&2
+  exit 127
+}
+exec env ETHER_INVOKED_AS=ether "$eng" "$@"

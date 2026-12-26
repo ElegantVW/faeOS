@@ -20,6 +20,7 @@
 #include "tile.h"
 #include "theme.h"
 #include "mon.h"
+#include "wall.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -46,21 +47,42 @@ static int wake_pipe[2] = { -1, -1 };
 /* ── audit log ─────────────────────────────────────────────────────────────
  * Always on, fae-cycle style: one line per interesting moment. stderr goes
  * who-knows-where under startx; this file is how we tell "never fired"
- * apart from "fired and misbehaved". */
+ * apart from "fired and misbehaved". Capped: it lives on tmpfs (XDG
+ * runtime dir), so an unbounded log is a slow RAM leak. 1MB live + 1MB
+ * kept, rotated like Bulwark's port journal. */
 static FILE *wmlog_fp = NULL;
+#define WMLOG_MAX (1024L * 1024L)
+
+static const char *wmlog_path(void)
+{
+    static char path[1024];
+    const char *r = getenv("XDG_RUNTIME_DIR");
+    if (r && *r) snprintf(path, sizeof path, "%s/fae-wm.log", r);
+    else snprintf(path, sizeof path, "/tmp/fae-wm.log");
+    return path;
+}
 
 void wmlog_open(void)
 {
     if (wmlog_fp) return;
-    const char *r = getenv("XDG_RUNTIME_DIR");
-    char path[1024];
-    if (r && *r) snprintf(path, sizeof path, "%s/fae-wm.log", r);
-    else snprintf(path, sizeof path, "/tmp/fae-wm.log");
+    wmlog_fp = fopen(wmlog_path(), "a");
+}
+
+/* Close, demote the live log to .old, start a fresh one. */
+static void wmlog_rotate(void)
+{
+    const char *path = wmlog_path();
+    char old[1064];
+    if (wmlog_fp) { fclose(wmlog_fp); wmlog_fp = NULL; }
+    snprintf(old, sizeof old, "%s.old", path);
+    rename(path, old);
     wmlog_fp = fopen(path, "a");
 }
 
 void wmlog(const char *fmt, ...)
 {
+    if (!wmlog_fp) return;
+    if (ftell(wmlog_fp) >= WMLOG_MAX) wmlog_rotate();
     if (!wmlog_fp) return;
     time_t now = time(NULL);
     struct tm tm;
@@ -211,6 +233,7 @@ static int resize_key(KeySym ks)
     c->w += dw; c->h += dh;
     if (c->w < 80) c->w = 80;
     if (c->h < 60) c->h = 60;
+    client_fit_hints(&W, c, &c->w, &c->h);
     frame_layout(&W, c);
     return 1;
 }
@@ -331,6 +354,7 @@ static void drag(client_t *c, int resize, int button, int press_x, int press_y)
             c->w = ow + (rx - sx); c->h = oh + (ry - sy);
             if (c->w < 80) c->w = 80;
             if (c->h < 60) c->h = 60;
+            client_fit_hints(&W, c, &c->w, &c->h);
         } else {
             c->x = ox + (rx - sx); c->y = oy + (ry - sy);
             int g = W.gap;
@@ -470,13 +494,20 @@ static void on_keypress(XKeyEvent *ev)
     const bind_t *b = match_bind(state, ks);
     if (!b) return;
     if (b->act == ACT_RELOAD) {
-        /* Re-exec: config + binds + autostart re-applied fresh. */
+        /* Re-exec: config + binds + autostart re-applied fresh. If the
+         * exec itself fails (deleted binary, ENOMEM), reopen the display
+         * and keep the session alive — dying here takes every client. */
         char exe[1024];
         ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
         if (r > 0) {
             exe[r] = 0;
             XCloseDisplay(W.dpy);
             execl(exe, exe, (char *)NULL);
+            wmlog("reload exec failed (%s), staying alive", exe);
+            W.dpy = XOpenDisplay(NULL);
+            if (!W.dpy) _exit(1);
+            W.scr = DefaultScreen(W.dpy);
+            W.root = DefaultRootWindow(W.dpy);
         }
         return;
     }
@@ -833,6 +864,7 @@ int wm_run(Display *dpy, int scr, config_t *cfg)
     sigaction(SIGHUP, &sa, NULL);
 
     grab_keys();
+    wall_apply(&W, cfg->wallpaper);
     for (int i = 0; i < cfg->nauto; i++) spawn_cmd(cfg->autostart[i]);
     dock_refresh(&W);
 

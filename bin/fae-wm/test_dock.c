@@ -199,6 +199,20 @@ int main(void)
     ok(!launch_match("Kitty", "kitty", "steam"), "miss does not match");
 
     {
+        /* J1: a quote in a .desktop Exec must survive the kitty wrap. */
+        char wrapped[LAUNCH_EXEC_MAX * 4 + 96];
+        const char *e;
+        launch_wrap_terminal("vim -c 'set number'", wrapped, sizeof wrapped);
+        ok(!strcmp(wrapped, "kitty -e sh -c 'vim -c '\\''set number'\\'''"),
+           "quote in Exec is escaped, not left to break the wrap");
+        e = wrapped + strlen("kitty -e sh -c ");
+        ok(e[0] == '\'' && wrapped[strlen(wrapped) - 1] == '\'',
+           "wrap stays single-quoted around the whole Exec");
+        launch_wrap_terminal("htop", wrapped, sizeof wrapped);
+        ok(!strcmp(wrapped, "kitty -e sh -c 'htop'"), "plain Exec wraps plainly");
+    }
+
+    {
         mon_geom_t m[2];
         memset(m, 0, sizeof m);
         snprintf(m[0].name, sizeof m[0].name, "HDMI-1");

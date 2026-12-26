@@ -16,7 +16,7 @@ LDLIBS   = $(shell pkg-config --libs $(PKGS))
 
 PREFIX  ?= $(HOME)/bin
 BIN      = fae-wm
-SRC      = main.c config.c ewmh.c client.c frame.c dock.c panel.c wm.c tile.c help.c launch.c mon.c chrome.c
+SRC      = main.c config.c ewmh.c client.c frame.c dock.c panel.c wm.c tile.c help.c launch.c mon.c chrome.c wall.c
 HDR      = config.h ewmh.h client.h frame.h dock.h panel.h wm.h theme.h dock_geom.h tile.h tile_geom.h help.h launch.h launch_geom.h takeover.h mon.h mon_geom.h chrome.h chrome_geom.h
 
 all: $(BIN)

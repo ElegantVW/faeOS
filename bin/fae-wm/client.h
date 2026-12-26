@@ -79,6 +79,7 @@ void client_minimize(wm_t *wm, client_t *c);
 void client_unminimize(wm_t *wm, client_t *c);   /* map + focus */
 void client_close(wm_t *wm, client_t *c);   /* WM_DELETE or kill */
 void client_nudge(wm_t *wm, client_t *c, int dx, int dy);
+void client_fit_hints(wm_t *wm, client_t *c, int *w, int *h); /* WM_SIZE_HINTS */
 void client_focus_dir(wm_t *wm, int dx, int dy); /* nearest in direction */
 void client_preset(wm_t *wm, client_t *c, const char *which);
 client_t *client_at(wm_t *wm, int desk, int idx); /* visible list order */

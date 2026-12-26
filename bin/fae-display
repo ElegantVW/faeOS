@@ -1,0 +1,31 @@
+#!/bin/sh
+# fae-display — house RandR: HDMI-1 primary, extra connected outputs to the right.
+# Idempotent. No-op on one panel. Never enables a disconnected output.
+
+export DISPLAY="${DISPLAY:-:0}"
+command -v xrandr >/dev/null 2>&1 || exit 0
+
+connected() {
+    xrandr 2>/dev/null | awk '/ connected/{print $1}'
+}
+
+set -- $(connected)
+[ $# -ge 1 ] || exit 0
+
+primary=""
+for out in "$@"; do
+    if [ "$out" = "HDMI-1" ] || [ "$out" = "HDMI-A-1" ]; then
+        primary="$out"
+        break
+    fi
+done
+[ -n "$primary" ] || primary="$1"
+
+xrandr --output "$primary" --primary --auto || exit 0
+prev="$primary"
+for out in "$@"; do
+    [ "$out" = "$primary" ] && continue
+    xrandr --output "$out" --auto --right-of "$prev" || true
+    prev="$out"
+done
+exit 0

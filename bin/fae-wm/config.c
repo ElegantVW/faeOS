@@ -138,6 +138,8 @@ static void defaults(config_t *c)
     struct { const char *keys, *act, *arg; } d[] = {
         { "Mod4+Return", "exec", "kitty" },
         { "Mod4+d", "launch", "" },
+        { "Mod4+s", "exec", "jana-shot" },
+        { "Mod4+Shift+s", "exec", "jana-shot -s" },
         { "Mod4+z", "exec", "rofi -show run" },
         { "Mod4+Shift+q", "close", "" },
         { "Mod4+f", "fullscreen", "" },
@@ -201,8 +203,8 @@ static void defaults(config_t *c)
         if (ks != NoSymbol) add_bind(c, mod, ks, action_of(d[i].act), d[i].arg);
     }
     add_auto(c, "fae-display");
+    add_auto(c, "jana-notifyd");
     add_auto(c, "picom --config ~/.config/picom/picom.conf");
-    add_auto(c, "feh --bg-fill ~/Pictures/wall.png");
     default_pins(c);
 }
 
@@ -217,6 +219,7 @@ int config_load(config_t *c, const char **errpath)
     c->dock_scale = 1.0;
     snprintf(c->color_focus, sizeof c->color_focus, "#e879a0");
     snprintf(c->color_unfocus, sizeof c->color_unfocus, "#9d5c75");
+    snprintf(c->wallpaper, sizeof c->wallpaper, "~/Pictures/wall.png");
     defaults(c);
 
     const char *env = getenv("FAE_WM_CONFIG");
@@ -309,6 +312,12 @@ int config_load(config_t *c, const char **errpath)
                 if (s < 0.80) s = 0.80;
                 if (s > 2.00) s = 2.00;
                 c->dock_scale = s;
+            }
+        } else if (!strcmp(key, "wallpaper")) {
+            char *v = strtok(NULL, "");
+            if (v) {
+                while (*v && isspace((unsigned char)*v)) v++;
+                if (*v) snprintf(c->wallpaper, sizeof c->wallpaper, "%s", v);
             }
         }
     }

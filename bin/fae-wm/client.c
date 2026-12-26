@@ -134,6 +134,39 @@ static void constrain(wm_t *wm, int *x, int *y, int w, int h)
     constrain_mon(wm, mon_at(wm, *x + w / 2, *y + h / 2), x, y, w, h);
 }
 
+/* Honor WM_SIZE_HINTS when WE choose a client's size: clamp to the
+ * declared minimum, then round to its resize increments (terminal grids
+ * count cells, not pixels — this is why kitty resize felt fuzzy). */
+void client_fit_hints(wm_t *wm, client_t *c, int *w, int *h)
+{
+    XSizeHints hints;
+    long supplied = 0;
+    int min_w = 1, min_h = 1, base_w = 0, base_h = 0;
+    if (!c || !w || !h) return;
+    memset(&hints, 0, sizeof hints);
+    if (!XGetWMNormalHints(wm->dpy, c->xid, &hints, &supplied)) return;
+    if (hints.flags & PMinSize) {
+        if (hints.min_width > 0) min_w = hints.min_width;
+        if (hints.min_height > 0) min_h = hints.min_height;
+    }
+    if (hints.flags & PBaseSize) {
+        if (hints.base_width > 0) base_w = hints.base_width;
+        if (hints.base_height > 0) base_h = hints.base_height;
+    }
+    if (base_w < min_w) base_w = min_w;
+    if (base_h < min_h) base_h = min_h;
+    if (*w < min_w) *w = min_w;
+    if (*h < min_h) *h = min_h;
+    if (hints.flags & PResizeInc) {
+        int iw = hints.width_inc > 0 ? hints.width_inc : 1;
+        int ih = hints.height_inc > 0 ? hints.height_inc : 1;
+        *w = base_w + ((*w - base_w) / iw) * iw;
+        *h = base_h + ((*h - base_h) / ih) * ih;
+    }
+    if (*w < min_w) *w = min_w;
+    if (*h < min_h) *h = min_h;
+}
+
 static void paint_borders(wm_t *wm)
 {
     for (client_t *o = wm->clients; o; o = o->next) {

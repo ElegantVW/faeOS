@@ -38,6 +38,7 @@ Keys (rebindable, see Config):
 - `Super+j/k/l/;` focus · `Super+Shift+j/k/l/;` swap (tiled) or nudge (float)
 - `Super+Return` terminal · `Super+1..0` workspaces
 - `Super+=` / `Super+-` dock size (0.80 … 2.00, persisted as `dock_scale`)
+- `Super+s` screenshot · `Super+Shift+s` drag-select screenshot (jana-shot)
 - Click focuses+raises · `Super+drag` moves · `Super+right-drag` resizes (float)
 
 ## Config
@@ -55,6 +56,8 @@ built-in defaults stand in. Lines:
     bind Mod4+1 workspace 1
     bind Mod4+Shift+1 toworkspace 1
     exec picom --config ~/.config/picom/picom.conf
+    exec jana-notifyd
+    wallpaper ~/Pictures/wall.png
     dock_dwell 280
     dock_hotspot center
     dock_scale 1.00
@@ -90,10 +93,28 @@ Super+h names the keys. Independent workspaces per output are a later cut.
 ## Known gaps (v1)
 
 - No titlebars (borders only). No tabbed/stacked/scratchpad/marks.
-- `fae-cycle` speaks i3-msg and stays an i3-session tool; the built-in
-  switcher covers its job here.
 - Withdrawn (minimized) windows are forgotten until remapped.
 - No independent workspaces per output.
+
+## House desktop services
+
+The desktop is Jana's, top to bottom — no i3, no feh, no dunst:
+
+- **Wallpaper** — `wall.c` paints the config's `wallpaper` PNG onto the root
+  pixmap itself (cover-fit). feh is gone from autostart.
+- **jana-notifyd** — the notification daemon (default autostart). Owns
+  org.freedesktop.Notifications on the session bus via sd-bus and paints
+  popups in the starship chrome, stacked top-right. Urgency 2 and
+  `timeout=0` stick until clicked; clicking invokes a `default` action.
+  Supersedes dunst.
+- **jana-shot** — screenshots in Xlib + cairo, no ImageMagick. Full screen
+  by default into `~/Pictures/shots/`; `-s` drag-selects a region with a
+  pink rubber band (right-click or Esc cancels).
+- **fae-cycle / fae-panel / fae-win** — pure EWMH now: `_NET_CLIENT_LIST`,
+  `_NET_ACTIVE_WINDOW`, xdotool activation. No i3-msg tree scraping, no
+  scratchpad cases (Jana has no scratchpad). `fae-bar.sh` (an i3bar stream)
+  and `i3-cycle-win.py` are retired — the dock and the built-in switcher
+  own those jobs.
 
 ## Dock
 

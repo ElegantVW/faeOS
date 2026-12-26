@@ -3,6 +3,7 @@
 #define FAE_WM_LAUNCH_GEOM_H
 
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 #define LAUNCH_NAME_MAX 128
@@ -90,6 +91,35 @@ static int launch_match(const char *name, const char *exec, const char *q)
         }
     }
     return 0;
+}
+
+/* Quote s for exactly one shell round-trip: '...' with the classic '\''
+ * escape. Without this, a quote inside a .desktop Exec escapes the wrap
+ * and runs syntax we never wrote. */
+static void launch_shell_quote(const char *s, char *out, size_t outsz)
+{
+    size_t o = 0;
+    if (outsz < 3) { if (outsz) out[0] = 0; return; }
+    out[o++] = '\'';
+    for (; *s && o + 6 < outsz; s++) {
+        if (*s == '\'') {
+            /* '\'' — close, escaped quote, reopen. */
+            out[o++] = '\''; out[o++] = '\\'; out[o++] = '\''; out[o++] = '\'';
+        }
+        else out[o++] = *s;
+    }
+    out[o++] = '\'';
+    out[o] = 0;
+}
+
+/* Terminal .desktop entries run wrapped in kitty. The Exec line is shell
+ * syntax by design; quoting keeps it intact instead of letting a stray '
+ * terminate our wrapper early. */
+static void launch_wrap_terminal(const char *exec, char *out, size_t outsz)
+{
+    char quoted[LAUNCH_EXEC_MAX * 4 + 8];
+    launch_shell_quote(exec, quoted, sizeof quoted);
+    snprintf(out, outsz, "kitty -e sh -c %s", quoted);
 }
 
 /* 1 = usable Application. Hidden/NoDisplay/Link skipped. */

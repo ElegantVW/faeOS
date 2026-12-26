@@ -33,6 +33,7 @@ typedef struct {
     double dock_scale;         /* snapped 0.80 .. 2.00, Super+= / Super+- */
     char  color_focus[16];
     char  color_unfocus[16];
+    char  wallpaper[1024];     /* house root background, painted in wall.c */
     pin_t *pins;
     int    npins;
     bind_t *binds;
