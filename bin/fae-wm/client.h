@@ -35,6 +35,7 @@ typedef struct client {
     int    pressed_btn;      /* armed titlebar button (frame.h btn_t) */
     int    hover_btn;
     int    sx, sy, sw, sh;   /* saved geometry for fullscreen/max exit */
+    long   kill_at;          /* force-kill deadline after WM_DELETE, 0 = none */
     struct client *next;     /* focus order, most-recent-first */
 } client_t;
 
@@ -78,6 +79,8 @@ void client_toggle_max(wm_t *wm, client_t *c);   /* gaps-aware maximize */
 void client_minimize(wm_t *wm, client_t *c);
 void client_unminimize(wm_t *wm, client_t *c);   /* map + focus */
 void client_close(wm_t *wm, client_t *c);   /* WM_DELETE or kill */
+void client_kill(wm_t *wm, client_t *c);    /* force: XKillClient now */
+void client_tick(wm_t *wm);                 /* fire pending close escalations */
 void client_nudge(wm_t *wm, client_t *c, int dx, int dy);
 void client_fit_hints(wm_t *wm, client_t *c, int *w, int *h); /* WM_SIZE_HINTS */
 void client_focus_dir(wm_t *wm, int dx, int dy); /* nearest in direction */

@@ -115,6 +115,7 @@ static action_t action_of(const char *s)
         { "split", ACT_SPLIT }, { "float", ACT_FLOAT },
         { "even", ACT_EVEN }, { "layout", ACT_LAYOUT },
         { "dock-scale", ACT_DOCK_SCALE }, { "launch", ACT_LAUNCH },
+        { "kill", ACT_KILL },
     };
     for (unsigned i = 0; i < sizeof tab / sizeof tab[0]; i++)
         if (!strcmp(s, tab[i].name)) return tab[i].act;
@@ -142,6 +143,7 @@ static void defaults(config_t *c)
         { "Mod4+Shift+s", "exec", "jana-shot -s" },
         { "Mod4+z", "exec", "rofi -show run" },
         { "Mod4+Shift+q", "close", "" },
+        { "Mod4+Shift+x", "kill", "" },
         { "Mod4+f", "fullscreen", "" },
         { "Mod4+Shift+f", "maximize", "" },
         { "Mod4+m", "minimize", "" },

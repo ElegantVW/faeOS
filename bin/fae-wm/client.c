@@ -15,6 +15,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -609,6 +610,16 @@ void client_unminimize(wm_t *wm, client_t *c)
     dock_refresh(wm);
 }
 
+/* ms since boot, monotonic */
+static long now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+#define WM_CLOSE_KILL_MS 10000
+
 void client_close(wm_t *wm, client_t *c)
 {
     if (!c) return;
@@ -631,9 +642,40 @@ void client_close(wm_t *wm, client_t *c)
         e.xclient.data.l[1] = CurrentTime;
         XSendEvent(wm->dpy, c->xid, False, NoEventMask, &e);
         XFlush(wm->dpy);
+        /* Politely asked; if the app ignores the request the window and
+         * its process stay forever. Escalate: force-kill after CLOSE_KILL_MS
+         * if the window is still managed. Apps mid-save-dialog get a
+         * 10-second grace to answer; the explicit kill bind exists for
+         * impatient users who do not want to wait. */
+        c->kill_at = now_ms() + WM_CLOSE_KILL_MS;
     } else {
         XKillClient(wm->dpy, c->xid);
     }
+}
+
+void client_kill(wm_t *wm, client_t *c)
+{
+    if (!c) return;
+    wmlog("kill %s", c->title ? c->title : "?");
+    c->kill_at = 0;
+    XKillClient(wm->dpy, c->xid);
+    XFlush(wm->dpy);
+}
+
+/* Fire close escalations: a window that ignored WM_DELETE for
+ * WM_CLOSE_KILL_MS gets its X connection killed, which takes the app
+ * down with it. */
+void client_tick(wm_t *wm)
+{
+    long now = now_ms();
+    for (client_t *c = wm->clients; c; c = c->next) {
+        if (c->kill_at && now >= c->kill_at) {
+            wmlog("close escalation %s", c->title ? c->title : "?");
+            c->kill_at = 0;
+            XKillClient(wm->dpy, c->xid);
+        }
+    }
+    XFlush(wm->dpy);
 }
 
 void client_nudge(wm_t *wm, client_t *c, int dx, int dy)

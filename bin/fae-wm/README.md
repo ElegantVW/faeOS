@@ -30,7 +30,7 @@ Keys (rebindable, see Config):
 
 - `Super+h` help overlay
 - `Super+d` launch (pins + `.desktop`)
-- `Super+Shift+q` close · `Super+m` minimize · `Super+Shift+f` maximize · `Super+f` fullscreen
+- `Super+Shift+q` close · `Super+Shift+x` kill (force) · `Super+m` minimize · `Super+Shift+f` maximize · `Super+f` fullscreen
 - `Super+v` / `Super+s` next split stacked / side-by-side
 - `Super+e` even split · `Super+t` dwindle / master-stack
 - `Super+r` then hjkl grow the split (tile) or resize (float)
@@ -40,6 +40,8 @@ Keys (rebindable, see Config):
 - `Super+=` / `Super+-` dock size (0.80 … 2.00, persisted as `dock_scale`)
 - `Super+s` screenshot · `Super+Shift+s` drag-select screenshot (jana-shot)
 - Click focuses+raises · `Super+drag` moves · `Super+right-drag` resizes (float)
+- Close asks the app politely (WM_DELETE); if the window ignores it for 10s
+  Jana force-kills the client. `Super+Shift+x` kills immediately.
 
 ## Config
 
@@ -62,7 +64,7 @@ built-in defaults stand in. Lines:
     dock_hotspot center
     dock_scale 1.00
 
-Actions: `exec`, `close`, `fullscreen`, `focus <dir>`, `move <dir>`,
+Actions: `exec`, `close`, `kill`, `fullscreen`, `focus <dir>`, `move <dir>`,
 `workspace <n>`, `toworkspace <n>`, `resize-mode`, `preset
 <left|right|top|center>`, `reload`, `quit`, `help`, `launch`,
 `dock-scale <up|down>`.

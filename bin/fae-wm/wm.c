@@ -183,6 +183,7 @@ static void run_bind(const bind_t *b)
     switch (b->act) {
     case ACT_EXEC:       spawn_cmd(b->arg); break;
     case ACT_CLOSE:      client_close(&W, c); break;
+    case ACT_KILL:       client_kill(&W, c); break;
     case ACT_FULLSCREEN: client_toggle_full(&W, c); break;
     case ACT_MAXIMIZE:  client_toggle_max(&W, c); break;
     case ACT_MINIMIZE:  client_minimize(&W, c); break;
@@ -894,6 +895,7 @@ int wm_run(Display *dpy, int scr, config_t *cfg)
         }
         if (FD_ISSET(wake_pipe[0], &fds)) break;
         dock_tick(&W);
+        client_tick(&W);
         tile_tick(&W);
         help_tick(&W);
         launch_tick(&W);
