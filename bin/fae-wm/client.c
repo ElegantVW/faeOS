@@ -11,6 +11,7 @@
 #include "theme.h"
 #include "wm.h"
 #include "takeover.h"
+#include "mon.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -112,16 +113,25 @@ static void front(wm_t *wm, client_t *c)
     }
 }
 
-static void constrain(wm_t *wm, int *x, int *y, int w, int h)
+static void constrain_mon(wm_t *wm, int m, int *x, int *y, int w, int h)
 {
     int g = wm->gap;
-    int work_h = wm->sh - dock_reserve(wm);
-    if (*x < g) *x = g;
-    if (*y < g) *y = g;
-    if (*x + w > wm->sw - g) *x = wm->sw - g - w;
-    if (*y + h > work_h - g) *y = work_h - g - h;
-    if (*x < g) *x = g;
-    if (*y < g) *y = g;
+    int mx, my, mw, mh, work_h;
+    mon_rect(wm, m, &mx, &my, &mw, &mh);
+    work_h = mh;
+    if (m == mon_primary(wm))
+        work_h = mh - dock_reserve(wm);
+    if (*x < mx + g) *x = mx + g;
+    if (*y < my + g) *y = my + g;
+    if (*x + w > mx + mw - g) *x = mx + mw - g - w;
+    if (*y + h > my + work_h - g) *y = my + work_h - g - h;
+    if (*x < mx + g) *x = mx + g;
+    if (*y < my + g) *y = my + g;
+}
+
+static void constrain(wm_t *wm, int *x, int *y, int w, int h)
+{
+    constrain_mon(wm, mon_at(wm, *x + w / 2, *y + h / 2), x, y, w, h);
 }
 
 static void paint_borders(wm_t *wm)
@@ -161,17 +171,18 @@ static void apply_initial_state(wm_t *wm, client_t *c)
         }
     if (data) XFree(data);
     if (full) {
+        int mx, my, mw, mh;
         c->sx = c->x; c->sy = c->y; c->sw = c->w; c->sh = c->h;
         c->fullscreen = 1;
-        c->x = 0; c->y = 0; c->w = wm->sw; c->h = wm->sh;
+        mon_rect(wm, mon_of(wm, c), &mx, &my, &mw, &mh);
+        c->x = mx; c->y = my; c->w = mw; c->h = mh;
         wmlog("initial fullscreen %s", c->title);
     } else if (maxv && maxh) {
+        int x, y, w, h;
         c->sx = c->x; c->sy = c->y; c->sw = c->w; c->sh = c->h;
         c->maximized = 1;
-        int g = wm->gap;
-        c->x = g; c->y = g;
-        c->w = wm->sw - g * 2;
-        c->h = wm->sh - g * 2;
+        mon_work(wm, mon_of(wm, c), &x, &y, &w, &h);
+        c->x = x; c->y = y; c->w = w; c->h = h;
         wmlog("initial maximized %s", c->title);
     }
 }
@@ -190,6 +201,9 @@ void client_manage(wm_t *wm, Window xid)
     c->x = at.x; c->y = at.y;
     c->w = at.width; c->h = at.height;
     c->desk = wm->cur_desk;
+    c->mon = wm->focus ? mon_of(wm, wm->focus) : mon_at(wm, at.x, at.y);
+    if (wm->nmon > 0 && (c->mon < 0 || c->mon >= wm->nmon))
+        c->mon = mon_primary(wm);
     c->above = win_type_is(wm->dpy, &wm->atoms, xid, wm->atoms.wm_window_type_dock) ||
                win_type_is(wm->dpy, &wm->atoms, xid, wm->atoms.wm_window_type_desktop);
     c->floated = win_type_is(wm->dpy, &wm->atoms, xid, wm->atoms.wm_window_type_dialog) ||
@@ -202,13 +216,15 @@ void client_manage(wm_t *wm, Window xid)
     }
 
     if (c->x == 0 && c->y == 0) {
-        int k = wm->cascade_n++ % 12;
-        c->x = wm->gap + 40 + k * WM_CASCADE_STEP;
-        c->y = wm->gap + 40 + k * WM_CASCADE_STEP;
+        int mx, my, mw, mh, k;
+        mon_rect(wm, mon_of(wm, c), &mx, &my, &mw, &mh);
+        k = wm->cascade_n++ % 12;
+        c->x = mx + wm->gap + 40 + k * WM_CASCADE_STEP;
+        c->y = my + wm->gap + 40 + k * WM_CASCADE_STEP;
     }
     if (c->w <= 0) c->w = 800;
     if (c->h <= 0) c->h = 600;
-    constrain(wm, &c->x, &c->y, c->w, c->h);
+    constrain_mon(wm, mon_of(wm, c), &c->x, &c->y, c->w, c->h);
     apply_initial_state(wm, c);
 
     XSelectInput(wm->dpy, xid,
@@ -398,15 +414,19 @@ int client_should_takeover(wm_t *wm, client_t *c, int w, int h)
         if (ch.res_name) XFree(ch.res_name);
         if (ch.res_class) XFree(ch.res_class);
     }
-    desk_full = tile_desk_fullscreen(wm);
-    /* Steam Big Picture is 1280×800 (host + large), not monitor-sized, and
-     * the desk is empty of fullscreen when it maps beside kitty. */
-    take = size_is_takeover(wm->sw, wm->sh, w, h) || game ||
-           (host && size_is_large(wm->sw, wm->sh, w, h)) ||
-           (desk_full && size_is_large(wm->sw, wm->sh, w, h));
-    if (c->floated && !size_is_takeover(wm->sw, wm->sh, w, h) && !game &&
-        !(host && size_is_large(wm->sw, wm->sh, w, h)))
-        return 0;
+    {
+        int mx, my, mw, mh;
+        mon_rect(wm, mon_of(wm, c), &mx, &my, &mw, &mh);
+        desk_full = tile_mon_fullscreen(wm, mon_of(wm, c));
+        /* Steam Big Picture is 1280×800 (host + large), not monitor-sized, and
+         * the desk is empty of fullscreen when it maps beside kitty. */
+        take = size_is_takeover(mw, mh, w, h) || game ||
+               (host && size_is_large(mw, mh, w, h)) ||
+               (desk_full && size_is_large(mw, mh, w, h));
+        if (c->floated && !size_is_takeover(mw, mh, w, h) && !game &&
+            !(host && size_is_large(mw, mh, w, h)))
+            return 0;
+    }
     return take;
 }
 
@@ -423,7 +443,11 @@ void client_set_full(wm_t *wm, client_t *c, int on)
         c->sx = c->x; c->sy = c->y; c->sw = c->w; c->sh = c->h;
         tile_remove(wm, c);
         c->fullscreen = 1;
-        c->x = 0; c->y = 0; c->w = wm->sw; c->h = wm->sh;
+        {
+            int mx, my, mw, mh;
+            mon_rect(wm, mon_of(wm, c), &mx, &my, &mw, &mh);
+            c->x = mx; c->y = my; c->w = mw; c->h = mh;
+        }
         {
             Atom state[1] = { wm->atoms.wm_state_fullscreen };
             XChangeProperty(wm->dpy, c->xid, wm->atoms.wm_state, XA_ATOM, 32,
@@ -482,11 +506,13 @@ void client_toggle_max(wm_t *wm, client_t *c)
     if (!c->maximized) {
         c->sx = c->x; c->sy = c->y; c->sw = c->w; c->sh = c->h;
         c->maximized = 1;
-        int g = wm->gap;
-        int H = wm->sh - dock_reserve(wm);
-        c->x = g; c->y = g;
-        c->w = wm->sw - g * 2;
-        c->h = H - g * 2;
+        int x, y, w, h, m = mon_of(wm, c);
+        mon_work(wm, m, &x, &y, &w, &h);
+        if (m == mon_primary(wm))
+            h -= dock_reserve(wm);
+        tile_title_inset(&y, &h);
+        if (h < 64) h = 64;
+        c->x = x; c->y = y; c->w = w; c->h = h;
         Atom state[2] = { wm->atoms.wm_state_maxv, wm->atoms.wm_state_maxh };
         XChangeProperty(wm->dpy, c->xid, wm->atoms.wm_state, XA_ATOM, 32,
                         PropModeReplace, (unsigned char *)state, 2);
@@ -582,6 +608,7 @@ void client_nudge(wm_t *wm, client_t *c, int dx, int dy)
     if (!c || c->fullscreen || c->maximized) return;
     c->x += dx; c->y += dy;
     constrain(wm, &c->x, &c->y, c->w, c->h);
+    c->mon = mon_at(wm, c->x + c->w / 2, c->y + c->h / 2);
     frame_layout(wm, c);
 }
 
@@ -611,28 +638,52 @@ void client_focus_dir(wm_t *wm, int dx, int dy)
         long score = primary + perp * 3;
         if (!best || score < best_score) { best = c; best_score = score; }
     }
-    if (best) client_focus(wm, best);
+    if (best) {
+        client_focus(wm, best);
+        return;
+    }
+    {
+        int nb = mon_neighbor(wm, mon_of(wm, from), dx, dy);
+        if (nb < 0) return;
+        for (client_t *c = wm->clients; c; c = c->next) {
+            if (c == from || c->desk != wm->cur_desk || c->minimized) continue;
+            if (mon_of(wm, c) != nb) continue;
+            int cx = c->x + c->w / 2 - fx;
+            int cy = c->y + c->h / 2 - fy;
+            long primary = (long)cx * dx + (long)cy * dy;
+            long perp = labs((long)cx * dy - (long)cy * dx);
+            long score = (primary > 0 ? primary : 0) + perp * 3;
+            if (!best || score < best_score) { best = c; best_score = score; }
+        }
+        if (best) client_focus(wm, best);
+    }
 }
 
 void client_preset(wm_t *wm, client_t *c, const char *which)
 {
     if (!c || c->fullscreen || c->maximized) return;
     int g = wm->gap;
-    int W = wm->sw, H = wm->sh - dock_reserve(wm);
+    int m = mon_of(wm, c);
+    int mx, my, mw, mh, H;
+    mon_rect(wm, m, &mx, &my, &mw, &mh);
+    H = mh;
+    if (m == mon_primary(wm))
+        H = mh - dock_reserve(wm);
     if (!strcmp(which, "left")) {
-        c->x = g; c->y = g; c->w = W / 2 - g * 2; c->h = H - g * 2;
+        c->x = mx + g; c->y = my + g; c->w = mw / 2 - g * 2; c->h = H - g * 2;
     } else if (!strcmp(which, "right")) {
-        c->w = W / 2 - g * 2; c->h = H - g * 2;
-        c->x = W / 2 + g; c->y = g;
+        c->w = mw / 2 - g * 2; c->h = H - g * 2;
+        c->x = mx + mw / 2 + g; c->y = my + g;
     } else if (!strcmp(which, "top")) {
-        c->x = g; c->y = g; c->w = W - g * 2; c->h = H / 2 - g * 2;
+        c->x = mx + g; c->y = my + g; c->w = mw - g * 2; c->h = H / 2 - g * 2;
     } else {
         c->w = 1200; c->h = 700;
-        if (c->w > W - g * 2) c->w = W - g * 2;
+        if (c->w > mw - g * 2) c->w = mw - g * 2;
         if (c->h > H - g * 2) c->h = H - g * 2;
-        c->x = (W - c->w) / 2; c->y = (H - c->h) / 2;
+        c->x = mx + (mw - c->w) / 2; c->y = my + (H - c->h) / 2;
     }
-    constrain(wm, &c->x, &c->y, c->w, c->h);
+    tile_title_inset(&c->y, &c->h);
+    constrain_mon(wm, m, &c->x, &c->y, c->w, c->h);
     frame_layout(wm, c);
     stack_raise(wm, c);
 }

@@ -15,6 +15,8 @@ void tile_swap_dir(wm_t *wm, client_t *c, int dx, int dy);
 void tile_grow(wm_t *wm, client_t *c, int dx, int dy);
 void tile_even(wm_t *wm, client_t *c);
 void tile_toggle_layout(wm_t *wm);
-int  tile_desk_fullscreen(wm_t *wm);
+int  tile_desk_fullscreen(wm_t *wm); /* primary monitor, for the dock */
+int  tile_mon_fullscreen(wm_t *wm, int m);
+void tile_to_mon(wm_t *wm, client_t *c, int m);
 
 #endif

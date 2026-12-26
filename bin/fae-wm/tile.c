@@ -1,9 +1,10 @@
-/* tile.c — binary split tree per workspace. */
+/* tile.c — binary split tree per workspace per monitor. */
 #include "tile.h"
 #include "tile_geom.h"
 #include "frame.h"
 #include "theme.h"
 #include "wm.h"
+#include "mon.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -20,12 +21,28 @@ struct tnode {
     double ratio;
 };
 
-static tnode_t *roots[WM_NDESKS];
+static tnode_t *roots[WM_NDESKS][WM_NMONS];
 static int force_split = -1; /* -1 auto, 0 side, 1 stacked (one shot) */
 static int last_dx, last_dy;
-static int desk_master[WM_NDESKS]; /* 1 = master+stack for this desk */
+static int desk_master[WM_NDESKS][WM_NMONS];
 static void leaf_box(tnode_t *n, int x, int y, int w, int h, int gap,
                      client_t *want, int *ox, int *oy, int *ow, int *oh);
+
+static int nmon_of(const wm_t *wm)
+{
+    int n = wm && wm->nmon > 0 ? wm->nmon : 1;
+    if (n > WM_NMONS) n = WM_NMONS;
+    if (n < 1) n = 1;
+    return n;
+}
+
+static int mi(const wm_t *wm, const client_t *c)
+{
+    int n = nmon_of(wm);
+    int m = c ? c->mon : 0;
+    if (m < 0 || m >= n) return 0;
+    return m;
+}
 
 static tnode_t *mkleaf(client_t *c)
 {
@@ -87,6 +104,7 @@ static long now_ms(void)
 
 static void goal_anim(client_t *c, int x, int y, int w, int h)
 {
+    tile_title_inset(&y, &h);
     if (w < 32) w = 32;
     if (h < 32) h = 32;
     int first = (c->tw == 0 && c->th == 0);
@@ -126,47 +144,42 @@ static void collect_leaves(tnode_t *n, client_t **out, int *cnt, int max)
     collect_leaves(n->b, out, cnt, max);
 }
 
-static tnode_t *largest_leaf(wm_t *wm, int d)
+static tnode_t *largest_leaf(wm_t *wm, int d, int m)
 {
     tnode_t *best = NULL;
     long best_a = 0;
-    int g = wm->gap;
+    int x, y, w, h, g = wm->gap;
+    mon_work(wm, m, &x, &y, &w, &h);
     for (client_t *c = wm->clients; c; c = c->next) {
-        if (c->desk != d || !is_tiled(c)) continue;
+        if (c->desk != d || mi(wm, c) != m || !is_tiled(c)) continue;
         int ox = 0, oy = 0, ow = 0, oh = 0;
-        leaf_box(roots[d], g, g, wm->sw - 2 * g, wm->sh - 2 * g, g,
-                 c, &ox, &oy, &ow, &oh);
+        leaf_box(roots[d][m], x, y, w, h, g, c, &ox, &oy, &ow, &oh);
         long a = (long)ow * (long)oh;
         if (a > best_a) {
             best_a = a;
-            best = find_leaf(roots[d], c);
+            best = find_leaf(roots[d][m], c);
         }
     }
     return best;
 }
 
-void tile_retile(wm_t *wm)
+static void retile_one(wm_t *wm, int d, int m)
 {
     int g = wm->gap;
-    int x = g, y = g;
-    int w = wm->sw - g * 2;
-    int h = wm->sh - g * 2;
-    if (w < 64) w = 64;
-    if (h < 64) h = 64;
-    int d = wm->cur_desk;
-    if (d < 0 || d >= WM_NDESKS) return;
-    if (desk_master[d]) {
+    int x, y, w, h;
+    mon_work(wm, m, &x, &y, &w, &h);
+    if (desk_master[d][m]) {
         client_t *list[64];
         int n = 0;
-        collect_leaves(roots[d], list, &n, 64);
+        collect_leaves(roots[d][m], list, &n, 64);
         if (n == 0) {
-            /* fall through empty */
+            /* empty */
         } else {
-            int mi = 0;
+            int idx = 0;
             if (wm->focus)
                 for (int i = 0; i < n; i++)
-                    if (list[i] == wm->focus) { mi = i; break; }
-            client_t *master = list[mi];
+                    if (list[i] == wm->focus) { idx = i; break; }
+            client_t *master = list[idx];
             if (n == 1)
                 goal_anim(master, x, y, w, h);
             else {
@@ -186,8 +199,18 @@ void tile_retile(wm_t *wm)
             }
         }
     } else {
-        lay(roots[d], x, y, w, h, g);
+        lay(roots[d][m], x, y, w, h, g);
     }
+}
+
+void tile_retile(wm_t *wm)
+{
+    int d = wm->cur_desk;
+    int n, m;
+    if (d < 0 || d >= WM_NDESKS) return;
+    n = nmon_of(wm);
+    for (m = 0; m < n; m++)
+        retile_one(wm, d, m);
     for (client_t *c = wm->clients; c; c = c->next) {
         if (c->desk != d) continue;
         if (c->fullscreen || c->minimized) continue;
@@ -221,18 +244,22 @@ void tile_insert(wm_t *wm, client_t *c)
 {
     if (!c || c->floated || c->above || c->fullscreen) return;
     int d = c->desk;
+    int m = mi(wm, c);
+    int x, y, w, h;
     if (d < 0 || d >= WM_NDESKS) return;
-    if (!roots[d]) {
-        roots[d] = mkleaf(c);
+    c->mon = m;
+    if (!roots[d][m]) {
+        roots[d][m] = mkleaf(c);
         tile_retile(wm);
         return;
     }
     tnode_t *at = NULL;
-    if (wm->focus && wm->focus != c && wm->focus->desk == d && is_tiled(wm->focus))
-        at = find_leaf(roots[d], wm->focus);
-    if (!at) at = first_leaf(roots[d]);
+    if (wm->focus && wm->focus != c && wm->focus->desk == d &&
+        mi(wm, wm->focus) == m && is_tiled(wm->focus))
+        at = find_leaf(roots[d][m], wm->focus);
+    if (!at) at = first_leaf(roots[d][m]);
     if (!at) {
-        roots[d] = mkleaf(c);
+        roots[d][m] = mkleaf(c);
         tile_retile(wm);
         return;
     }
@@ -243,15 +270,14 @@ void tile_insert(wm_t *wm, client_t *c)
     int cw = at->c ? at->c->w : 800;
     int ch = at->c ? at->c->h : 600;
     int ox = 0, oy = 0, ow = 0, oh = 0;
-    leaf_box(roots[d], wm->gap, wm->gap, wm->sw - 2 * wm->gap, wm->sh - 2 * wm->gap,
-             wm->gap, at->c, &ox, &oy, &ow, &oh);
+    mon_work(wm, m, &x, &y, &w, &h);
+    leaf_box(roots[d][m], x, y, w, h, wm->gap, at->c, &ox, &oy, &ow, &oh);
     if (ow > 0 && oh > 0) { cw = ow; ch = oh; }
     if (force_split < 0 && tile_too_small(cw, ch)) {
-        tnode_t *big = largest_leaf(wm, d);
+        tnode_t *big = largest_leaf(wm, d, m);
         if (big && big->c) {
             at = big;
-            leaf_box(roots[d], wm->gap, wm->gap, wm->sw - 2 * wm->gap,
-                     wm->sh - 2 * wm->gap, wm->gap, at->c, &ox, &oy, &ow, &oh);
+            leaf_box(roots[d][m], x, y, w, h, wm->gap, at->c, &ox, &oy, &ow, &oh);
             if (ow > 0 && oh > 0) { cw = ow; ch = oh; }
         }
     }
@@ -287,7 +313,7 @@ void tile_insert(wm_t *wm, client_t *c)
     at->parent = sp;
     leaf->parent = sp;
     if (sp->parent) replace_child(sp->parent, at, sp);
-    else roots[d] = sp;
+    else roots[d][m] = sp;
     tile_retile(wm);
 }
 
@@ -295,20 +321,21 @@ void tile_remove(wm_t *wm, client_t *c)
 {
     if (!c) return;
     int d = c->desk;
+    int m = mi(wm, c);
     if (d < 0 || d >= WM_NDESKS) return;
-    tnode_t *leaf = find_leaf(roots[d], c);
+    tnode_t *leaf = find_leaf(roots[d][m], c);
     if (!leaf) return;
     tnode_t *p = leaf->parent;
     if (!p) {
         free(leaf);
-        roots[d] = NULL;
+        roots[d][m] = NULL;
         return;
     }
     tnode_t *sib = (p->a == leaf) ? p->b : p->a;
     tnode_t *gp = p->parent;
     if (sib) sib->parent = gp;
     if (gp) replace_child(gp, p, sib);
-    else roots[d] = sib;
+    else roots[d][m] = sib;
     leaf->a = leaf->b = NULL;
     p->a = p->b = NULL;
     free(leaf);
@@ -349,44 +376,95 @@ static void leaf_box(tnode_t *n, int x, int y, int w, int h, int gap,
     leaf_box(n->b, bx, by, bw, bh, gap, want, ox, oy, ow, oh);
 }
 
+void tile_to_mon(wm_t *wm, client_t *c, int m)
+{
+    int tiled;
+    int n;
+    int x, y, w, h;
+    if (!c || !wm) return;
+    n = nmon_of(wm);
+    if (m < 0 || m >= n) return;
+    if (c->mon == m) return;
+    tiled = is_tiled(c);
+    if (tiled) tile_remove(wm, c);
+    c->mon = m;
+    if (tiled) {
+        tile_insert(wm, c);
+        return;
+    }
+    mon_work(wm, m, &x, &y, &w, &h);
+    c->x = x;
+    c->y = y;
+    if (c->w > w) c->w = w;
+    if (c->h > h) c->h = h;
+    frame_layout(wm, c);
+    tile_retile(wm);
+}
+
 void tile_swap_dir(wm_t *wm, client_t *c, int dx, int dy)
 {
     if (!c || !is_tiled(c)) return;
     int d = c->desk;
-    tnode_t *root = roots[d];
-    if (!root) return;
-    int g = wm->gap;
+    int m = mi(wm, c);
+    tnode_t *root = roots[d][m];
+    int x, y, w, h, g = wm->gap;
     int fx = 0, fy = 0;
-    leaf_box(root, g, g, wm->sw - 2 * g, wm->sh - 2 * g, g, c, &fx, &fy, NULL, NULL);
     client_t *best = NULL;
     long best_s = 0;
+    int nb;
+    if (d < 0 || d >= WM_NDESKS) return;
+    mon_work(wm, m, &x, &y, &w, &h);
+    if (root)
+        leaf_box(root, x, y, w, h, g, c, &fx, &fy, NULL, NULL);
+    else {
+        fx = c->x + c->w / 2;
+        fy = c->y + c->h / 2;
+    }
     for (client_t *o = wm->clients; o; o = o->next) {
-        if (o == c || o->desk != d || !is_tiled(o)) continue;
         int ox = 0, oy = 0;
-        leaf_box(root, g, g, wm->sw - 2 * g, wm->sh - 2 * g, g, o, &ox, &oy, NULL, NULL);
-        int cx = ox - fx, cy = oy - fy;
-        long prim = (long)cx * dx + (long)cy * dy;
+        int cx, cy;
+        long prim, perp, s;
+        if (o == c || o->desk != d || mi(wm, o) != m || !is_tiled(o)) continue;
+        if (root)
+            leaf_box(root, x, y, w, h, g, o, &ox, &oy, NULL, NULL);
+        else {
+            ox = o->x + o->w / 2;
+            oy = o->y + o->h / 2;
+        }
+        cx = ox - fx; cy = oy - fy;
+        prim = (long)cx * dx + (long)cy * dy;
         if (prim <= 0) continue;
-        long perp = labs((long)cx * dy - (long)cy * dx);
-        long s = prim + perp * 3;
+        perp = labs((long)cx * dy - (long)cy * dx);
+        s = prim + perp * 3;
         if (!best || s < best_s) { best = o; best_s = s; }
     }
-    if (!best) return;
-    tnode_t *la = find_leaf(root, c);
-    tnode_t *lb = find_leaf(root, best);
-    if (!la || !lb) return;
-    client_t *tmp = la->c;
-    la->c = lb->c;
-    lb->c = tmp;
-    tile_retile(wm);
+    if (best && root) {
+        tnode_t *la = find_leaf(root, c);
+        tnode_t *lb = find_leaf(root, best);
+        if (la && lb) {
+            client_t *tmp = la->c;
+            la->c = lb->c;
+            lb->c = tmp;
+            tile_retile(wm);
+            return;
+        }
+    }
+    nb = mon_neighbor(wm, m, dx, dy);
+    if (nb >= 0) tile_to_mon(wm, c, nb);
+}
+
+int tile_mon_fullscreen(wm_t *wm, int m)
+{
+    for (client_t *c = wm->clients; c; c = c->next)
+        if (c->desk == wm->cur_desk && mi(wm, c) == m &&
+            c->fullscreen && !c->minimized)
+            return 1;
+    return 0;
 }
 
 int tile_desk_fullscreen(wm_t *wm)
 {
-    for (client_t *c = wm->clients; c; c = c->next)
-        if (c->desk == wm->cur_desk && c->fullscreen && !c->minimized)
-            return 1;
-    return 0;
+    return tile_mon_fullscreen(wm, mon_primary(wm));
 }
 
 static int is_under_a(tnode_t *p, tnode_t *n)
@@ -398,7 +476,7 @@ static int is_under_a(tnode_t *p, tnode_t *n)
 void tile_grow(wm_t *wm, client_t *c, int dx, int dy)
 {
     if (!c || !is_tiled(c)) return;
-    tnode_t *leaf = find_leaf(roots[c->desk], c);
+    tnode_t *leaf = find_leaf(roots[c->desk][mi(wm, c)], c);
     if (!leaf || !leaf->parent) return;
     tnode_t *p = leaf->parent;
     int under_a = is_under_a(p, leaf);
@@ -417,7 +495,7 @@ void tile_grow(wm_t *wm, client_t *c, int dx, int dy)
 void tile_even(wm_t *wm, client_t *c)
 {
     if (!c) return;
-    tnode_t *leaf = find_leaf(roots[c->desk], c);
+    tnode_t *leaf = find_leaf(roots[c->desk][mi(wm, c)], c);
     if (!leaf || !leaf->parent) return;
     leaf->parent->ratio = 0.5;
     tile_retile(wm);
@@ -426,7 +504,8 @@ void tile_even(wm_t *wm, client_t *c)
 void tile_toggle_layout(wm_t *wm)
 {
     int d = wm->cur_desk;
+    int m = mi(wm, wm->focus);
     if (d < 0 || d >= WM_NDESKS) return;
-    desk_master[d] = !desk_master[d];
+    desk_master[d][m] = !desk_master[d][m];
     tile_retile(wm);
 }

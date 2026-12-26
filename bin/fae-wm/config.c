@@ -200,6 +200,7 @@ static void defaults(config_t *c)
         unsigned ks = split_bind(d[i].keys, &mod);
         if (ks != NoSymbol) add_bind(c, mod, ks, action_of(d[i].act), d[i].arg);
     }
+    add_auto(c, "fae-display");
     add_auto(c, "picom --config ~/.config/picom/picom.conf");
     add_auto(c, "feh --bg-fill ~/Pictures/wall.png");
     default_pins(c);

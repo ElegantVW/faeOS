@@ -38,6 +38,7 @@ auth.json
 seal/target/
 hearth/target/
 rift/target/
+ether/target/
 bulwark/target/
 fairy-lantern/target/
 fairy-lantern/roms/

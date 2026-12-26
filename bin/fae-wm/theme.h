@@ -2,12 +2,12 @@
 #ifndef FAE_WM_THEME_H
 #define FAE_WM_THEME_H
 
-#define THEME_BG     "#1a0a12"   /* switcher panel surface */
-#define THEME_PINK   "#e879a0"   /* selection + focused border */
+#define THEME_BG     "#1a0a12"   /* shared frame surface */
+#define THEME_PINK   "#e879a0"   /* title + selection */
 #define THEME_FG     "#ffe3ee"
-#define THEME_SILVER "#d0d0d0"   /* switcher rows */
-#define THEME_MUTED  "#8a8a8a"   /* switcher footer */
-#define THEME_ROSE   "#af5f87"   /* switcher border + footer keys */
+#define THEME_SILVER "#d0d0d0"   /* body text */
+#define THEME_MUTED  "#8a8a8a"   /* secondary text */
+#define THEME_ROSE   "#af5f87"   /* frame + footer keys */
 
 #define THEME_FONT       "DejaVu Sans Mono"
 #define THEME_SIZE_ROW   13
@@ -38,7 +38,15 @@
 #define WM_NUDGE        20
 #define WM_RESIZE_STEP  10
 #define WM_CASCADE_STEP 32
-#define WM_TITLE_H      0
+#define WM_TITLE_H      28
 #define WM_BTN_W        22
+
+/* Client area sits below the titlebar. No-op when WM_TITLE_H is 0. */
+static inline void tile_title_inset(int *y, int *h)
+{
+    *y += WM_TITLE_H;
+    *h -= WM_TITLE_H;
+    if (*h < 32) *h = 32;
+}
 
 #endif /* FAE_WM_THEME_H */

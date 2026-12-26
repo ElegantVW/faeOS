@@ -4,6 +4,7 @@
 
 #include <stddef.h>
 #include <string.h>
+#include "chrome_geom.h"
 
 #define DOCK_EDGE_PX     8
 #define DOCK_HOT_PAD     24
@@ -44,7 +45,7 @@ static double dock_scale_next(double s, int dir)
 typedef struct {
     int pad_x, pad_y, gap, tile_w, well, head, mag, lift;
     int art_pt, mark_pt, lbl_pt, status_pt, foot_pt;
-    int status_h, foot_h, band_gap, dot_band;
+    int status_h, foot_h, band_gap;
     double well_rad, dot_r;
 } dock_m_t;
 
@@ -69,7 +70,6 @@ static dock_m_t dock_metrics(double s)
     m.status_h = (int)(14 * s + 0.5);
     m.foot_h = (int)(12 * s + 0.5);
     m.band_gap = (int)(6 * s + 0.5);
-    m.dot_band = (int)(8 * s + 0.5);
     if (m.pad_x < 8) m.pad_x = 8;
     if (m.pad_y < 5) m.pad_y = 5;
     if (m.gap < 4) m.gap = 4;
@@ -86,7 +86,6 @@ static dock_m_t dock_metrics(double s)
     if (m.status_h < 12) m.status_h = 12;
     if (m.foot_h < 10) m.foot_h = 10;
     if (m.band_gap < 4) m.band_gap = 4;
-    if (m.dot_band < 6) m.dot_band = 6;
     m.well_rad = m.well / 2.0; /* circle */
     m.dot_r = 1.7 * s;
     if (m.dot_r < 1.4) m.dot_r = 1.4;
@@ -103,20 +102,29 @@ static int dock_row_start(int want_w, int n, const dock_m_t *m)
 
 static int dock_want_w(int n_slots, const dock_m_t *m)
 {
+    char title[64];
+    int title_len, title_min;
     if (n_slots < 1) n_slots = 1;
-    return m->pad_x * 2 + n_slots * m->tile_w +
-           (n_slots > 1 ? (n_slots - 1) * m->gap : 0);
+    title_len = chrome_title_segment(title, sizeof title, "Jana");
+    title_min = chrome_outer(chrome_span(title_len + 1)) * m->status_pt;
+    {
+        int row = m->pad_x * 2 + n_slots * m->tile_w +
+                  (n_slots > 1 ? (n_slots - 1) * m->gap : 0);
+        if (row < title_min) row = title_min;
+        if (row < 120) row = 120;
+        return row;
+    }
 }
 
-static int dock_stadium_h(const dock_m_t *m)
+static int dock_box_h(const dock_m_t *m)
 {
-    return m->pad_y + m->status_h + m->band_gap + m->well + m->band_gap
-         + m->foot_h + m->dot_band + m->pad_y;
+    return 2 * m->status_h + m->status_h + m->band_gap + m->well
+         + m->band_gap + m->foot_h + m->pad_y;
 }
 
 static int dock_want_h(const dock_m_t *m)
 {
-    return m->head + m->lift + dock_stadium_h(m);
+    return m->head + m->lift + dock_box_h(m);
 }
 
 /* Uniform scale so a w×h mark sits in the well with `pad` on each side. */
@@ -131,24 +139,31 @@ static double dock_sigil_fit(double well, double text_w, double text_h, double p
     return sx < sy ? sx : sy;
 }
 
-static int dock_in_hotspot(int x, int y, int sw, int sh,
-                           int dock_x, int dock_w, int edge_px, int center)
+static int dock_in_hotspot_mon(int x, int y, int mx, int my, int mw, int mh,
+                               int dock_x, int dock_w, int edge_px, int center)
 {
-    if (sh <= 0 || y < sh - edge_px) return 0;
-    if (!center) return 1;
     int x0, x1;
+    if (mh <= 0 || mw <= 0 || y < my + mh - edge_px) return 0;
+    if (x < mx || x >= mx + mw) return 0;
+    if (!center) return 1;
     if (dock_w > 0) {
         x0 = dock_x - DOCK_HOT_PAD;
         x1 = dock_x + dock_w + DOCK_HOT_PAD;
     } else {
         int band = DOCK_HOT_FALLBACK;
-        if (band > sw) band = sw;
-        x0 = sw / 2 - band / 2;
+        if (band > mw) band = mw;
+        x0 = mx + mw / 2 - band / 2;
         x1 = x0 + band;
     }
-    if (x0 < 0) x0 = 0;
-    if (x1 > sw) x1 = sw;
+    if (x0 < mx) x0 = mx;
+    if (x1 > mx + mw) x1 = mx + mw;
     return x >= x0 && x < x1;
+}
+
+static inline int dock_in_hotspot(int x, int y, int sw, int sh,
+                                  int dock_x, int dock_w, int edge_px, int center)
+{
+    return dock_in_hotspot_mon(x, y, 0, 0, sw, sh, dock_x, dock_w, edge_px, center);
 }
 
 /* in_hot: pointer in the summon band. *entered is 0 when out.

@@ -11,6 +11,9 @@
  */
 #include "panel.h"
 #include "theme.h"
+#include "chrome.h"
+#include "chrome_geom.h"
+#include "mon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,10 +30,6 @@
 #ifndef TrueClass
 #define TrueClass 4
 #endif
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
 typedef struct { double r, g, b; } rgb_t;
 
 static rgb_t hex_rgb(const char *hex)
@@ -50,19 +49,6 @@ static void set_rgba(cairo_t *cr, rgb_t c, double a)
     if (a < 0) a = 0;
     if (a > 1) a = 1;
     cairo_set_source_rgba(cr, c.r, c.g, c.b, a);
-}
-
-static void round_rect(cairo_t *cr, double x, double y, double w, double h,
-                       double r)
-{
-    if (r > w / 2) r = w / 2;
-    if (r > h / 2) r = h / 2;
-    cairo_new_sub_path(cr);
-    cairo_arc(cr, x + w - r, y + h - r, r, 0.0, M_PI / 2);
-    cairo_arc(cr, x + w - r, y + r,     r, M_PI / 2, M_PI);
-    cairo_arc(cr, x + r,     y + r,     r, M_PI, 3 * M_PI / 2);
-    cairo_arc(cr, x + r,     y + h - r, r, 3 * M_PI / 2, 2 * M_PI);
-    cairo_close_path(cr);
 }
 
 typedef struct {
@@ -139,7 +125,7 @@ struct panel {
     int       first;
     int       have_cx;
     int       want_w, want_h, px, py;
-    int       row_h, inner_w, nrows;
+    int       row_h, inner_w, cell_h, nrows;
     /* snapshot of the desk's clients, focus order; row 0 is current */
     client_t **rows;
     rgb_t c_bg, c_pink, c_fg, c_silver, c_muted, c_rose;
@@ -190,26 +176,21 @@ static int visible_rows(panel_t *p)
 static void paint_all(panel_t *p, double a)
 {
     cairo_t *cr = p->cr;
+    chrome_body_t body;
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
     set_rgba(cr, (rgb_t){ 0, 0, 0 }, 0.0);
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    set_rgba(cr, p->c_bg, p->have_cx ? a : 1.0);
-    round_rect(cr, 0, 0, p->want_w, p->want_h, THEME_RADIUS);
-    cairo_fill(cr);
-    cairo_set_line_width(cr, 1.0);
-    set_rgba(cr, p->c_rose, a * 0.9);
-    round_rect(cr, 0.5, 0.5, p->want_w - 1, p->want_h - 1, THEME_RADIUS);
-    cairo_stroke(cr);
+    body = chrome_paint_frame(cr, p->row.lay, "Jana - Opened Windows",
+                              p->want_w, p->want_h, p->have_cx ? a : 1.0);
 
-    double y = THEME_PAD_Y;
+    double y = body.y + THEME_PAD_Y / 2;
     if (p->nrows == 0) {
         type_text(&p->row, "no windows on this workspace", 0);
         int tw = 0, th = 0;
         pango_layout_get_pixel_size(p->row.lay, &tw, &th);
-        type_draw(&p->row, cr, p->c_muted, a * 0.9,
-                  (p->want_w - tw) / 2, y);
+        type_draw(&p->row, cr, p->c_muted, a * 0.9, body.x, y);
     } else {
         for (int r = 0; r < visible_rows(p); r++) {
             int i = p->first + r;
@@ -221,12 +202,12 @@ static void paint_all(panel_t *p, double a)
             rgb_t rc = sel ? p->c_pink :
                        (p->rows[i]->minimized ? p->c_muted : p->c_silver);
             type_draw(&p->row, cr, rc,
-                      a * (sel ? 1.0 : 0.9), THEME_PAD_X, y);
+                      a * (sel ? 1.0 : 0.9), body.x, y);
             y += p->row_h + THEME_ROW_GAP;
         }
     }
     foot_text(&p->foot, p->inner_w);
-    type_draw(&p->foot, cr, p->c_muted, a * 0.9, THEME_PAD_X, y + 2);
+    type_draw(&p->foot, cr, p->c_muted, a * 0.9, body.x, y + THEME_FOOT_GAP);
 
     cairo_surface_flush(p->surf);
     XSync(p->dpy, False);
@@ -236,8 +217,8 @@ panel_t *panel_open(wm_t *wm, int sel, int force_opaque)
 {
     Display *dpy = wm->dpy;
     int scr = wm->scr;
-    int screen_w = DisplayWidth(dpy, scr);
-    int screen_h = DisplayHeight(dpy, scr);
+    int mx, my, screen_w, screen_h;
+    mon_rect(wm, mon_of(wm, wm->focus), &mx, &my, &screen_w, &screen_h);
 
     panel_t *p = calloc(1, sizeof *p);
     if (!p) return NULL;
@@ -282,20 +263,25 @@ panel_t *panel_open(wm_t *wm, int sel, int force_opaque)
     }
     p->row_h = type_h(&p->row);
     if (p->row_h <= 0) p->row_h = THEME_SIZE_ROW + 8;
-    p->inner_w = max_tw + 30;
-    p->want_w = THEME_PAD_X * 2 + p->inner_w;
+    int cell_w;
+    chrome_cell_size(p->row.lay, &cell_w, &p->cell_h);
+    p->inner_w = max_tw + 20;
+    p->want_w = p->inner_w + 4 * cell_w;
     if (p->want_w < THEME_MIN_W) p->want_w = THEME_MIN_W;
     if (p->want_w > THEME_MAX_W) {
         p->want_w = THEME_MAX_W;
-        p->inner_w = p->want_w - THEME_PAD_X * 2;
     }
+    p->want_w = ((p->want_w + cell_w - 1) / cell_w) * cell_w;
+    if (p->want_w > THEME_MAX_W) p->want_w = (THEME_MAX_W / cell_w) * cell_w;
+    p->inner_w = p->want_w - 4 * cell_w;
     int rows = visible_rows(p);
     if (rows == 0) rows = 1;
-    p->want_h = THEME_PAD_Y * 2 + rows * (p->row_h + THEME_ROW_GAP)
-              - THEME_ROW_GAP + THEME_FOOT_GAP + THEME_SIZE_FOOT + 8;
+    p->want_h = 2 * p->cell_h + THEME_PAD_Y + rows * p->row_h
+              + (rows - 1) * THEME_ROW_GAP + THEME_FOOT_GAP
+              + THEME_SIZE_FOOT + THEME_PAD_Y / 2;
 
-    p->px = (screen_w - p->want_w) / 2;
-    p->py = (int)(screen_h * THEME_ROW_TOP_FRACTION);
+    p->px = mx + (screen_w - p->want_w) / 2;
+    p->py = my + (int)(screen_h * THEME_ROW_TOP_FRACTION);
     if (p->px < 0) p->px = 0;
     if (p->py < 0) p->py = 0;
     ensure_visible(p);
@@ -328,6 +314,12 @@ panel_t *panel_open(wm_t *wm, int sel, int force_opaque)
                     PropModeReplace, (unsigned char *)"fae-wm-switcher", 15);
     XChangeProperty(dpy, p->win, XA_WM_NAME, XA_STRING, 8, PropModeReplace,
                     (unsigned char *)"fae-wm-switcher", 15);
+    {
+        XClassHint ch;
+        ch.res_name = "fae-wm-switcher";
+        ch.res_class = "fae-wm-switcher";
+        XSetClassHint(dpy, p->win, &ch);
+    }
 
     XMapRaised(dpy, p->win);
     XSync(dpy, False);

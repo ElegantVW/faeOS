@@ -2,8 +2,10 @@
 #include "launch.h"
 #include "launch_geom.h"
 #include "theme.h"
+#include "chrome.h"
 #include "wm.h"
 #include "help.h"
+#include "mon.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -239,6 +241,7 @@ static void launch_paint(wm_t *wm)
     PangoLayout *lay;
     PangoFontDescription *desc, *desc_s;
     int top, row_h, i, start;
+    chrome_body_t body;
     if (launch_w == None || !launch_buffer_ok(wm->dpy, wm->root)) return;
     cr = cairo_create(launch_surf);
     cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
@@ -247,12 +250,6 @@ static void launch_paint(wm_t *wm)
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
     cairo_push_group(cr);
-    round_rect(cr, 1, 1, LAUNCH_W - 2, LAUNCH_H - 2, 14);
-    cairo_set_source_rgba(cr, 0x1a / 255.0, 0x0a / 255.0, 0x12 / 255.0, 0.88);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0xe8 / 255.0, 0x79 / 255.0, 0xa0 / 255.0, 0.85);
-    cairo_set_line_width(cr, 1.5);
-    cairo_stroke(cr);
 
     ctx = pango_font_map_create_context(pango_cairo_font_map_get_default());
     lay = pango_layout_new(ctx);
@@ -260,12 +257,9 @@ static void launch_paint(wm_t *wm)
     desc_s = pango_font_description_from_string(THEME_FONT ":size=10");
 
     pango_layout_set_font_description(lay, desc);
-    cairo_set_source_rgb(cr, 0xe8 / 255.0, 0x79 / 255.0, 0xa0 / 255.0);
-    pango_layout_set_text(lay, "✦ Jana ✦", -1);
-    cairo_move_to(cr, 22, 14);
-    pango_cairo_show_layout(cr, lay);
+    body = chrome_paint_frame(cr, lay, "Jana - Launch", LAUNCH_W, LAUNCH_H, 1.0);
 
-    round_rect(cr, 18, 42, LAUNCH_W - 36, 32, 8);
+    round_rect(cr, body.x, body.y + 5, body.width, 32, 8);
     cairo_set_source_rgba(cr, 0x2a / 255.0, 0x15 / 255.0, 0x20 / 255.0, 0.95);
     cairo_fill(cr);
     {
@@ -275,11 +269,11 @@ static void launch_paint(wm_t *wm)
             cairo_set_source_rgb(cr, 0xff / 255.0, 0xe3 / 255.0, 0xee / 255.0);
         else
             cairo_set_source_rgb(cr, 0x9d / 255.0, 0x5c / 255.0, 0x75 / 255.0);
-        cairo_move_to(cr, 28, 48);
+        cairo_move_to(cr, body.x + 10, body.y + 11);
         pango_cairo_show_layout(cr, lay);
     }
 
-    top = 84;
+    top = body.y + 64;
     row_h = 24;
     start = 0;
     if (launch_sel >= LAUNCH_ROWS)
@@ -291,7 +285,7 @@ static void launch_paint(wm_t *wm)
         int sel = (start + i == launch_sel);
         char line[LAUNCH_NAME_MAX + 8];
         if (sel) {
-            round_rect(cr, 18, y, LAUNCH_W - 36, row_h - 2, 6);
+            round_rect(cr, body.x, y, body.width, row_h - 2, 6);
             cairo_set_source_rgba(cr, 0xc4 / 255.0, 0x4d / 255.0, 0x7a / 255.0, 0.90);
             cairo_fill(cr);
         }
@@ -299,14 +293,14 @@ static void launch_paint(wm_t *wm)
                  launch_items[idx].name);
         pango_layout_set_text(lay, line, -1);
         cairo_set_source_rgb(cr, 0xff / 255.0, 0xe3 / 255.0, 0xee / 255.0);
-        cairo_move_to(cr, 28, y + 3);
+        cairo_move_to(cr, body.x + 10, y + 3);
         pango_cairo_show_layout(cr, lay);
     }
 
     pango_layout_set_font_description(lay, desc_s);
     cairo_set_source_rgb(cr, 0x9d / 255.0, 0x5c / 255.0, 0x75 / 255.0);
     pango_layout_set_text(lay, "enter run  ·  esc close  ·  super+d", -1);
-    cairo_move_to(cr, 22, LAUNCH_H - 28);
+    cairo_move_to(cr, body.x, LAUNCH_H - body.cell_h - 24);
     pango_cairo_show_layout(cr, lay);
 
     cairo_pop_group_to_source(cr);
@@ -390,8 +384,12 @@ void launch_toggle(wm_t *wm)
     launch_sel = 0;
     relist();
 
-    x = (wm->sw - LAUNCH_W) / 2;
-    y = (wm->sh - LAUNCH_H) / 3;
+    {
+        int mx, my, mw, mh;
+        mon_rect(wm, mon_of(wm, wm->focus), &mx, &my, &mw, &mh);
+        x = mx + (mw - LAUNCH_W) / 2;
+        y = my + (mh - LAUNCH_H) / 3;
+    }
     dpy = wm->dpy;
     scr = wm->scr;
     memset(&attr, 0, sizeof attr);

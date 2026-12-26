@@ -13,6 +13,7 @@ This page is the canonical integration contract for:
 | **Fairy Lantern** | `ElegantVW/fairy-lantern` → `~/fairy-lantern` | `fairy` / `fairy-lantern` |
 | **Hearth** | in-tree `faeos/hearth` (incomplete) | `hearth` |
 | **Rift** | in-tree `faeos/rift` (incomplete) | `rift` |
+| **Ether** | `~/ether` (ElegantVW/ether when published) | `ether` / `whisper` / `listen` / `status` |
 | **Pixie** | `ElegantVW/pixie` → `~/pixie` | `pixie` |
 | **Spellbook** | `ElegantVW/spellbook` → `~/spellbook` | `spellbook` |
 | **Knock** | `ElegantVW/po33-loader` → `~/po33-loader` | `knock` |
@@ -27,7 +28,7 @@ This page is the canonical integration contract for:
 
 ## Discovery order (every launcher)
 
-1. Env override: `BULWARK_BIN`, `FAIRY_BIN`, `SEAL_BIN`, `HEARTH_BIN`, `RIFT_BIN`, `PIXIE_BIN`, `SPELLBOOK_BIN`, `KNOCK_BIN`
+1. Env override: `BULWARK_BIN`, `FAIRY_BIN`, `SEAL_BIN`, `HEARTH_BIN`, `RIFT_BIN`, `ETHER_BIN`, `PIXIE_BIN`, `SPELLBOOK_BIN`, `KNOCK_BIN`
 2. `~/.local/lib/faeos/<name>`
 3. Sibling / known release tree (e.g. `~/bulwark/target/release/bulwark`)
 4. Clear error with a one-line build hint (exit 127)
@@ -56,6 +57,7 @@ cd ~/faeos && ./install.sh --build
 # or individually:
 #   cd ~/faeos/hearth && ./build.sh install
 #   cd ~/faeos/rift && ./build.sh install
+#   cd ~/ether && ./build.sh install --house
 ```
 
 Or, if sibling engine trees already exist:
@@ -79,7 +81,7 @@ cd ~/faeos && ./install.sh --build --build-engines
 | Seal | X11 + PAM stack | lock face cannot grab/auth |
 | Pixie stack | `*.gguf` models on disk | every app refuses; installer warns |
 | Kur | menagerie (mind :8081) + kur-server (pen :8083) | quiet pen; `./install.sh --with-menagerie` fetches the mind |
-| Siren | mpv (local); follow needs speaker LAN + `:8899`; Ether writes `~/.config/ether/heos.json` | installer warns; cast needs LAN HEOS + minidlna |
+| Siren | mpv (local); follow needs speaker LAN + `:8899`; HEOS via `siren heos` | installer warns; cast needs LAN HEOS + minidlna |
 | Goblin | TLS network; OS keyring or `0600` secrets file | summon guides; never in JSON/logs |
 | Fairy Lantern | `pw-cat` or `aplay`; user-supplied ROMs | sine fallback; no ROMs in git |
 | Knock | a stereo output (WASAPI, Core Audio, or ALSA); packs stay on disk | the window says which output is missing |

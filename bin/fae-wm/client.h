@@ -8,6 +8,13 @@
 
 #define WM_NDESKS 10
 #define WM_STACK_MAX 256
+#define WM_NMONS 4
+
+typedef struct {
+    char name[32];
+    int  x, y, w, h;
+    int  primary;
+} mon_t;
 
 typedef struct client {
     Window xid;
@@ -15,6 +22,7 @@ typedef struct client {
     char  *title;
     int    x, y, w, h;       /* client area geometry */
     int    desk;             /* 0-based workspace */
+    int    mon;              /* 0-based monitor index */
     int    fullscreen;
     int    maximized;
     int    minimized;
@@ -34,7 +42,10 @@ typedef struct {
     Display *dpy;
     int      scr;
     Window   root;
-    int      sw, sh;         /* screen size */
+    int      sw, sh;         /* root union size */
+    int      nmon;
+    mon_t    mons[WM_NMONS];
+    int      rr_event, rr_error;
     client_t *clients;       /* focus order, most-recent-first */
     client_t *focus;         /* focused client, may be NULL */
     int      cur_desk;

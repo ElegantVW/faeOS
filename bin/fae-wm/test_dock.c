@@ -1,8 +1,11 @@
 /* test_dock.c — hotspot / dwell / labels. No X. */
 #include "dock_geom.h"
 #include "tile_geom.h"
+#include "theme.h"
 #include "takeover.h"
 #include "launch_geom.h"
+#include "mon_geom.h"
+#include "chrome_geom.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -88,7 +91,27 @@ int main(void)
     ok(dock_want_w(3, &m1) < dock_want_w(7, &m1), "fewer tiles, narrower shelf");
     ok(dock_row_start(dock_want_w(3, &m1), 3, &m1) == m1.pad_x, "three tiles fill the shelf");
     ok(dock_want_h(&m1) > m1.well + m1.head + m1.status_h, "height includes well, head, status");
-    ok(dock_stadium_h(&m1) > m1.well + m1.status_h + m1.foot_h, "stadium holds status+wells+footer");
+    ok(dock_box_h(&m1) > m1.well + m1.status_h + m1.foot_h,
+       "box holds status, wells, footer and frame rules");
+    {
+        char title[64];
+        dock_m_t small = dock_metrics(0.80);
+        int seg_len = chrome_title_segment(title, sizeof title, "Jana - Help");
+        int inner = 40, span = chrome_span(inner);
+        ok(seg_len == 17, "house title segment has 17 visible cells");
+        ok(chrome_dash_len(span, seg_len) == 24,
+           "dash fill matches starship-box math");
+        ok(chrome_outer(span) == inner + 4,
+           "outer width is inner plus four box cells");
+        ok(chrome_outer(span) == span + 2,
+           "outer width matches starship-box math");
+        ok(dock_want_w(1, &small) >= 120,
+           "minimum shelf width leaves room for the Jana title rule");
+        chrome_ellipsize_title(title, sizeof title,
+                               "A title that is far too long", 12);
+        ok(chrome_text_cells(title) <= 7,
+           "chrome title ellipsizes to fit its inner columns");
+    }
     {
         double fit = dock_sigil_fit(40, 35, 63, 4);
         ok(fit > 0.40 && fit < 0.55, "7-line star fits in a 40px well");
@@ -174,6 +197,36 @@ int main(void)
     ok(launch_match("Steam", "/usr/bin/steam", "ste"), "fuzzy name");
     ok(launch_match("Kitty", "kitty", "KIT"), "fuzzy is case-insensitive");
     ok(!launch_match("Kitty", "kitty", "steam"), "miss does not match");
+
+    {
+        mon_geom_t m[2];
+        memset(m, 0, sizeof m);
+        snprintf(m[0].name, sizeof m[0].name, "HDMI-1");
+        m[0].x = 0; m[0].y = 0; m[0].w = 1920; m[0].h = 1080; m[0].primary = 1;
+        snprintf(m[1].name, sizeof m[1].name, "DP-1");
+        m[1].x = 1920; m[1].y = 0; m[1].w = 1920; m[1].h = 1080;
+        ok(mon_geom_at(m, 2, 100, 100) == 0, "left panel hit");
+        ok(mon_geom_at(m, 2, 2000, 100) == 1, "right panel hit");
+        ok(mon_geom_primary(m, 2) == 0, "HDMI-1 is primary");
+        ok(mon_geom_neighbor(m, 2, 0, 1, 0) == 1, "right of primary is DP-1");
+        ok(mon_geom_neighbor(m, 2, 1, -1, 0) == 0, "left of DP-1 is primary");
+        ok(size_is_takeover(1920, 1080, 1920, 1080),
+           "1920x1080 on one panel is takeover");
+        ok(!size_is_takeover(3840, 1080, 1920, 1080),
+           "1920x1080 against the union is not takeover");
+        ok(dock_in_hotspot_mon(960, 1075, 0, 0, 1920, 1080, 660, 600, 8, 1),
+           "primary center summons");
+        ok(!dock_in_hotspot_mon(2000, 1075, 0, 0, 1920, 1080, 660, 600, 8, 1),
+           "right panel bottom is not a summon");
+    }
+
+    {
+        int y = 10, h = 100;
+        tile_title_inset(&y, &h);
+        ok(y == 10 + WM_TITLE_H, "title inset moves client down");
+        ok(h == 100 - WM_TITLE_H, "title inset shrinks client height");
+        ok(WM_TITLE_H == 28, "house titlebar is 28px");
+    }
 
     if (fails) {
         fprintf(stderr, "%d fail(s)\n", fails);

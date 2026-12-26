@@ -1,9 +1,8 @@
-/* dock.c — starship capsule.
+/* dock.c — starship shelf.
  *
- * Pink glass stadium (radius = half height) with circular wells. Each well
- * holds the whole house sigil, scaled to fit. Hover lifts the well out of
- * the capsule. Top band is clock/RAM/CPU/HDD/temp; footer is music, mail
- * count, focused client. Width follows the icon row; status ellipsizes.
+ * A box frame with circular wells inside. Each well holds the whole house
+ * sigil, scaled to fit. Hover lifts the well; the status and footer stay in
+ * the box. Width follows the icon row, with enough room for the title rule.
  *
  * 32-bit ARGB, named fae-dock, picom leaves it unrounded/unshadowed.
  * Slide is XMoveWindow. Paint on show, hover ease, tile/scale change, or
@@ -17,6 +16,8 @@
 #include "wm.h"
 #include "ewmh.h"
 #include "tile.h"
+#include "mon.h"
+#include "chrome.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -365,8 +366,6 @@ static int stats_refresh(wm_t *wm, int force)
     if (!force && stats_t0 && now - stats_t0 < 1000) return 0;
     stats_t0 = now;
 
-    const char *user = getenv("USER");
-    if (!user || !*user) user = "you";
     char when[16];
     time_t nowt = time(NULL);
     struct tm *tm = localtime(&nowt);
@@ -375,11 +374,11 @@ static int stats_refresh(wm_t *wm, int force)
     int rp = ram_pct(), cp = cpu_pct(), dp = disk_pct(), tp = cpu_temp_c();
     char top[192];
     if (tp >= 0)
-        snprintf(top, sizeof top, "✦ %s ✦ · %s · RAM %02d%% · CPU %02d%% · HDD %02d%% · %d°C",
-                 user, when, rp < 0 ? 0 : rp, cp < 0 ? 0 : cp, dp < 0 ? 0 : dp, tp);
+        snprintf(top, sizeof top, "%s · RAM %03d%% · CPU %03d%% · HDD %03d%% · %d°C",
+                 when, rp < 0 ? 0 : rp, cp < 0 ? 0 : cp, dp < 0 ? 0 : dp, tp);
     else
-        snprintf(top, sizeof top, "✦ %s ✦ · %s · RAM %02d%% · CPU %02d%% · HDD %02d%%",
-                 user, when, rp < 0 ? 0 : rp, cp < 0 ? 0 : cp, dp < 0 ? 0 : dp);
+        snprintf(top, sizeof top, "%s · RAM %03d%% · CPU %03d%% · HDD %03d%%",
+                 when, rp < 0 ? 0 : rp, cp < 0 ? 0 : cp, dp < 0 ? 0 : dp);
 
     char mus[96];
     music_label(mus, sizeof mus);
@@ -518,19 +517,20 @@ static void dock_paint(wm_t *wm)
     M_ready = 1;
     int n_slots = shown + (overflow > 0 ? 1 : 0);
     int want_w = dock_want_w(n_slots, &M);
-    int max_w = DisplayWidth(dpy, scr) - 40;
+    int mx, my, mw, mh, max_w, px, target_y;
+    mon_rect(wm, mon_primary(wm), &mx, &my, &mw, &mh);
+    max_w = mw - 40;
     if (want_w > max_w) want_w = max_w;
     if (want_w < 120) want_w = 120;
     int want_h = dock_want_h(&M);
-    int px = (DisplayWidth(dpy, scr) - want_w) / 2;
-    int target_y = DisplayHeight(dpy, scr) - want_h - 8;
-    if (px < 0) px = 0;
-    int stadium_h = dock_stadium_h(&M);
+    px = mx + (mw - want_w) / 2;
+    target_y = my + mh - want_h - 8;
+    if (px < mx) px = mx;
+    int box_h = dock_box_h(&M);
     int shelf_y = M.head + M.lift;
-    int status_y = shelf_y + M.pad_y;
+    int status_y = shelf_y + M.status_h;
     int well_y = status_y + M.status_h + M.band_gap;
     int foot_y = well_y + M.well + M.band_gap;
-    double stadium_r = stadium_h / 2.0;
     int first = 0;
     stats_refresh(wm, 1);
 
@@ -578,7 +578,7 @@ static void dock_paint(wm_t *wm)
                         PropModeReplace, (unsigned char *)&wtype, 1);
         dock_name_window(dpy, dock_w);
         dock_install_cmap(dpy);
-        dock_cur_y = DisplayHeight(dpy, scr);
+        dock_cur_y = my + mh;
         dock_target_y = dock_cur_y;
         first = 1;
     } else if (want_w != dock_ww || want_h != dock_hh) {
@@ -620,30 +620,12 @@ static void dock_paint(wm_t *wm)
     cairo_paint(cr);
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-    /* Stadium: pink glass, hairline on the same path, radius = half height. */
-    {
-        cairo_pattern_t *g = cairo_pattern_create_linear(0, shelf_y, 0, want_h);
-        cairo_pattern_add_color_stop_rgb(g, 0.0, 0x3a / 255.0, 0x18 / 255.0, 0x24 / 255.0);
-        cairo_pattern_add_color_stop_rgb(g, 1.0, bg.r, bg.g, bg.b);
-        round_rect(cr, 0.5, shelf_y + 0.5, want_w - 1.0, stadium_h - 1.0, stadium_r);
-        cairo_set_source(cr, g);
-        cairo_fill_preserve(cr);
-        cairo_pattern_destroy(g);
-        cairo_set_source_rgba(cr, pink.r, pink.g, pink.b, 0.70);
-        cairo_set_line_width(cr, 1.2);
-        cairo_stroke(cr);
-        cairo_save(cr);
-        round_rect(cr, 0.5, shelf_y + 0.5, want_w - 1.0, stadium_h - 1.0, stadium_r);
-        cairo_clip(cr);
-        cairo_set_source_rgba(cr, 1.0, 0.92, 0.95, 0.14);
-        cairo_set_line_width(cr, 1.2);
-        cairo_move_to(cr, stadium_r, shelf_y + 1.4);
-        cairo_line_to(cr, want_w - stadium_r, shelf_y + 1.4);
-        cairo_stroke(cr);
-        cairo_restore(cr);
-    }
-
-    int inner_text = want_w - 2 * M.pad_x;
+    pango_layout_set_font_description(lay, desc_stat);
+    cairo_save(cr);
+    cairo_translate(cr, 0, shelf_y);
+    chrome_body_t body = chrome_paint_frame(cr, lay, "Jana", want_w, box_h, 1.0);
+    cairo_restore(cr);
+    int inner_text = body.width;
     if (inner_text < 40) inner_text = 40;
     pango_layout_set_ellipsize(lay, PANGO_ELLIPSIZE_END);
     pango_layout_set_width(lay, inner_text * PANGO_SCALE);
@@ -652,7 +634,7 @@ static void dock_paint(wm_t *wm)
     pango_layout_set_text(lay, stats_top, -1);
     int stw = 0, sth = 0;
     pango_layout_get_pixel_size(lay, &stw, &sth);
-    cairo_move_to(cr, M.pad_x, status_y + (M.status_h - sth) / 2);
+    cairo_move_to(cr, body.x, status_y + (M.status_h - sth) / 2);
     pango_cairo_show_layout(cr, lay);
 
     pango_layout_set_font_description(lay, desc_foot);
@@ -660,7 +642,7 @@ static void dock_paint(wm_t *wm)
     pango_layout_set_text(lay, stats_foot[0] ? stats_foot : "", -1);
     int ftw = 0, fth = 0;
     pango_layout_get_pixel_size(lay, &ftw, &fth);
-    cairo_move_to(cr, M.pad_x, foot_y + (M.foot_h - fth) / 2);
+    cairo_move_to(cr, body.x, foot_y + (M.foot_h - fth) / 2);
     pango_cairo_show_layout(cr, lay);
     pango_layout_set_width(lay, -1);
     pango_layout_set_ellipsize(lay, PANGO_ELLIPSIZE_NONE);
@@ -826,7 +808,9 @@ void dock_refresh(wm_t *wm)
         dock_paint(wm);
         if (!dock_shown) {
             Display *dpy = wm->dpy;
-            dock_cur_y = DisplayHeight(dpy, wm->scr);
+            int mx, my, mw, mh;
+            mon_rect(wm, mon_primary(wm), &mx, &my, &mw, &mh);
+            dock_cur_y = my + mh;
             dock_target_y = dock_cur_y;
             XMoveWindow(dpy, dock_w, dock_x, dock_cur_y);
             XFlush(dpy);
@@ -861,13 +845,14 @@ void dock_scale_nudge(wm_t *wm, int dir)
 
 void dock_edge(wm_t *wm, int x_root, int y_root)
 {
-    int sw = DisplayWidth(wm->dpy, wm->scr);
-    int sh = DisplayHeight(wm->dpy, wm->scr);
+    int mx, my, mw, mh;
     config_t *cfg = fae_cfg();
     int center = cfg ? cfg->dock_hotspot_center : 1;
     int dwell = cfg ? cfg->dock_dwell : 280;
     long now = now_ms();
-    int in_hot = dock_in_hotspot(x_root, y_root, sw, sh,
+    int in_hot;
+    mon_rect(wm, mon_primary(wm), &mx, &my, &mw, &mh);
+    in_hot = dock_in_hotspot_mon(x_root, y_root, mx, my, mw, mh,
                                  dock_x, dock_ww, DOCK_EDGE_PX, center);
     int over = 0;
     if (dock_w != None && dock_shown)
@@ -910,8 +895,11 @@ void dock_tick(wm_t *wm)
     }
 
     int target = dock_y;
-    if (!dock_shown)
-        target = DisplayHeight(wm->dpy, wm->scr);
+    if (!dock_shown) {
+        int mx, my, mw, mh;
+        mon_rect(wm, mon_primary(wm), &mx, &my, &mw, &mh);
+        target = my + mh;
+    }
 
     if (target != dock_target_y) {
         dock_target_y = target;

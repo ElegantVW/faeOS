@@ -19,6 +19,7 @@
 #include "launch.h"
 #include "tile.h"
 #include "theme.h"
+#include "mon.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -36,6 +37,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
+#include <X11/extensions/Xrandr.h>
 
 static wm_t W;
 static config_t *CFG;
@@ -778,8 +780,22 @@ int wm_run(Display *dpy, int scr, config_t *cfg)
     W.root = RootWindow(dpy, scr);
     W.sw = DisplayWidth(dpy, scr);
     W.sh = DisplayHeight(dpy, scr);
+    W.rr_event = -1;
     wmlog_open();
-    wmlog("start %dx%d binds=%d", W.sw, W.sh, cfg->nbinds);
+    mons_select_randr(&W);
+    mons_refresh(&W);
+    {
+        char buf[512];
+        int n = 0, i;
+        n = snprintf(buf, sizeof buf, "start %dx%d binds=%d mons=%d",
+                     W.sw, W.sh, cfg->nbinds, W.nmon);
+        for (i = 0; i < W.nmon && n > 0 && n < (int)sizeof buf - 80; i++)
+            n += snprintf(buf + n, sizeof buf - (size_t)n, " %s %dx%d+%d+%d%s",
+                          W.mons[i].name, W.mons[i].w, W.mons[i].h,
+                          W.mons[i].x, W.mons[i].y,
+                          W.mons[i].primary ? " primary" : "");
+        wmlog("%s", buf);
+    }
     W.border_w = cfg->border_w > 0 ? cfg->border_w : 0;
     W.gap = cfg->gap_outer >= 0 ? cfg->gap_outer : 0;
     CFG = cfg;
@@ -864,7 +880,19 @@ int wm_run(Display *dpy, int scr, config_t *cfg)
             case KeyPress:         on_keypress(&ev.xkey); break;
             case PropertyNotify:   on_property(&ev.xproperty); break;
             case ClientMessage:    on_client_message(&ev.xclient); break;
-            default: break;
+            default:
+                if (W.rr_event >= 0 &&
+                    ev.type == W.rr_event + RRScreenChangeNotify) {
+                    XRRUpdateConfiguration(&ev);
+                    W.sw = DisplayWidth(dpy, scr);
+                    W.sh = DisplayHeight(dpy, scr);
+                    mons_refresh(&W);
+                    mons_clamp_clients(&W);
+                    tile_retile(&W);
+                    dock_refresh(&W);
+                    wmlog("randr %dx%d mons=%d", W.sw, W.sh, W.nmon);
+                }
+                break;
             }
         }
         while (waitpid(-1, NULL, WNOHANG) > 0) { }

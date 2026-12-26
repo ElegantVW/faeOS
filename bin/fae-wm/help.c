@@ -1,6 +1,9 @@
-/* help.c — Super+h overlay: Grove mark, crystal frame, fade. */
+/* help.c — Super+h overlay: Jana box frame and fade. */
 #include "help.h"
 #include "theme.h"
+#include "chrome.h"
+#include "chrome_geom.h"
+#include "mon.h"
 
 #include <string.h>
 #include <time.h>
@@ -10,26 +13,12 @@
 #include <cairo/cairo-xlib.h>
 #include <pango/pangocairo.h>
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
-
-#define HELP_W  460
-#define HELP_H  470
 #define HELP_MS 180
 
-static const char *GROVE[] = {
-    "\\  |  /",
-    " \\| |/ ",
-    "---+---",
-    " / | \\ ",
-    "/  |  \\",
-};
-
 static const char *HELP =
-    "✦ Jana ✦          spins the rooms\n"
     "Super+d           launch\n"
     "Super+Shift+q     close\n"
+    "titlebar – ▢ ×    min / max / close\n"
     "Super+m           minimize\n"
     "Super+Shift+f     maximize\n"
     "Super+f           fullscreen\n"
@@ -38,15 +27,17 @@ static const char *HELP =
     "Super+t           dwindle / master-stack\n"
     "Super+r then hjkl grow (tile) or resize (float)\n"
     "Super+Shift+Space float / tile\n"
-    "Super+j k l ;     focus\n"
-    "Super+Shift+jkl;  swap (tiled) or nudge\n"
-    "Super+1..0        workspace\n"
+    "Super+j k l ;     focus (crosses screens)\n"
+    "Super+Shift+jkl;  swap, or send to the other screen\n"
+    "Super+1..0        both screens\n"
     "Super+Return      terminal\n"
     "Super+= / -       dock size\n"
     "\n"
     "Super+h or Esc    close this";
 
 static Window help_w = None;
+static int help_width;
+static int help_height;
 static Pixmap help_pix = None;
 static cairo_surface_t *help_surf = NULL;
 static GC help_gc = None;
@@ -76,16 +67,6 @@ int help_visible(void)
     return help_w != None;
 }
 
-static void round_rect(cairo_t *cr, double x, double y, double w, double h, double rad)
-{
-    cairo_new_sub_path(cr);
-    cairo_arc(cr, x + w - rad, y + h - rad, rad, 0.0, M_PI / 2);
-    cairo_arc(cr, x + w - rad, y + rad, rad, M_PI / 2, M_PI);
-    cairo_arc(cr, x + rad, y + rad, rad, M_PI, 3 * M_PI / 2);
-    cairo_arc(cr, x + rad, y + h - rad, rad, 3 * M_PI / 2, 2 * M_PI);
-    cairo_close_path(cr);
-}
-
 static void help_buffer_free(Display *dpy)
 {
     if (help_surf) { cairo_surface_destroy(help_surf); help_surf = NULL; }
@@ -98,8 +79,11 @@ static int help_buffer_ok(Display *dpy, Window root)
     help_buffer_free(dpy);
     int depth = help_depth ? help_depth : DefaultDepth(dpy, DefaultScreen(dpy));
     Visual *vis = help_vis ? help_vis : DefaultVisual(dpy, DefaultScreen(dpy));
-    help_pix = XCreatePixmap(dpy, help_w ? help_w : root, HELP_W, HELP_H, (unsigned)depth);
-    help_surf = cairo_xlib_surface_create(dpy, help_pix, vis, HELP_W, HELP_H);
+    help_pix = XCreatePixmap(dpy, help_w ? help_w : root,
+                             (unsigned)help_width, (unsigned)help_height,
+                             (unsigned)depth);
+    help_surf = cairo_xlib_surface_create(dpy, help_pix, vis,
+                                          help_width, help_height);
     if (help_gc == None && help_w != None)
         help_gc = XCreateGC(dpy, help_w, 0, NULL);
     return help_pix != None && help_surf != NULL;
@@ -123,50 +107,32 @@ static void help_paint(wm_t *wm)
     cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
     cairo_push_group(cr);
-    round_rect(cr, 1, 1, HELP_W - 2, HELP_H - 2, 14);
-    cairo_set_source_rgba(cr, 0x1a / 255.0, 0x0a / 255.0, 0x12 / 255.0, 0.82);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, 0xe8 / 255.0, 0x79 / 255.0, 0xa0 / 255.0, 0.85);
-    cairo_set_line_width(cr, 1.5);
-    cairo_stroke(cr);
-
     PangoContext *ctx =
         pango_font_map_create_context(pango_cairo_font_map_get_default());
     PangoLayout *lay = pango_layout_new(ctx);
-    PangoFontDescription *desc_g =
-        pango_font_description_from_string(THEME_FONT ":size=8");
     PangoFontDescription *desc =
         pango_font_description_from_string(THEME_FONT ":size=11");
-
-    pango_layout_set_font_description(lay, desc_g);
-    cairo_set_source_rgb(cr, 0xe8 / 255.0, 0x79 / 255.0, 0xa0 / 255.0);
-    int gy = 16;
-    for (int i = 0; i < 5; i++) {
-        pango_layout_set_text(lay, GROVE[i], -1);
-        int tw = 0, th = 0;
-        pango_layout_get_pixel_size(lay, &tw, &th);
-        cairo_move_to(cr, (HELP_W - tw) / 2, gy);
-        pango_cairo_show_layout(cr, lay);
-        gy += th;
-    }
-
     pango_layout_set_font_description(lay, desc);
+    chrome_body_t body = chrome_paint_frame(cr, lay, "Jana - Help",
+                                             help_width, help_height, 1.0);
     pango_layout_set_text(lay, HELP, -1);
-    cairo_move_to(cr, 22, gy + 10);
+    pango_layout_set_width(lay, body.width * PANGO_SCALE);
+    cairo_set_source_rgb(cr, 0xff / 255.0, 0xe3 / 255.0, 0xee / 255.0);
+    cairo_move_to(cr, body.x, body.y + 6);
     pango_cairo_show_layout(cr, lay);
 
     cairo_pop_group_to_source(cr);
     cairo_paint_with_alpha(cr, help_alpha());
 
     cairo_destroy(cr);
-    pango_font_description_free(desc_g);
     pango_font_description_free(desc);
     g_object_unref(lay);
     g_object_unref(ctx);
     cairo_surface_flush(help_surf);
     if (help_gc == None)
         help_gc = XCreateGC(wm->dpy, help_w, 0, NULL);
-    XCopyArea(wm->dpy, help_pix, help_w, help_gc, 0, 0, HELP_W, HELP_H, 0, 0);
+    XCopyArea(wm->dpy, help_pix, help_w, help_gc, 0, 0,
+              (unsigned)help_width, (unsigned)help_height, 0, 0);
     XFlush(wm->dpy);
 }
 
@@ -203,7 +169,30 @@ void help_toggle(wm_t *wm)
     if (help_w != None)
         help_destroy(wm);
 
-    int x = (wm->sw - HELP_W) / 2, y = (wm->sh - HELP_H) / 2;
+    int mx, my, mw, mh, x, y, text_w, text_h, cell_w, cell_h, inner;
+    PangoContext *ctx;
+    PangoLayout *lay;
+    PangoFontDescription *desc;
+    char title_seg[64];
+    int title_len;
+    mon_rect(wm, mon_of(wm, wm->focus), &mx, &my, &mw, &mh);
+    ctx = pango_font_map_create_context(pango_cairo_font_map_get_default());
+    lay = pango_layout_new(ctx);
+    desc = pango_font_description_from_string(THEME_FONT ":size=11");
+    pango_layout_set_font_description(lay, desc);
+    pango_layout_set_text(lay, HELP, -1);
+    pango_layout_get_pixel_size(lay, &text_w, &text_h);
+    chrome_cell_size(lay, &cell_w, &cell_h);
+    inner = (text_w + cell_w - 1) / cell_w;
+    title_len = chrome_title_segment(title_seg, sizeof title_seg, "Jana - Help");
+    if (inner < title_len - 1) inner = title_len - 1;
+    help_width = chrome_outer(chrome_span(inner)) * cell_w;
+    help_height = 2 * cell_h + text_h + 12;
+    pango_font_description_free(desc);
+    g_object_unref(lay);
+    g_object_unref(ctx);
+    x = mx + (mw - help_width) / 2;
+    y = my + (mh - help_height) / 2;
     Display *dpy = wm->dpy;
     int scr = wm->scr;
     XSetWindowAttributes attr;
@@ -237,8 +226,16 @@ void help_toggle(wm_t *wm)
         help_vis = vis;
         help_depth = depth;
     }
-    help_w = XCreateWindow(dpy, wm->root, x, y, HELP_W, HELP_H, 0,
-                           depth, InputOutput, vis, vmask, &attr);
+    help_w = XCreateWindow(dpy, wm->root, x, y, (unsigned)help_width,
+                           (unsigned)help_height, 0, depth, InputOutput, vis,
+                           vmask, &attr);
+    XStoreName(dpy, help_w, "fae-help");
+    {
+        XClassHint ch;
+        ch.res_name = "fae-help";
+        ch.res_class = "fae-help";
+        XSetClassHint(dpy, help_w, &ch);
+    }
     XMapRaised(dpy, help_w);
     help_on = 1;
     help_out = 0;
