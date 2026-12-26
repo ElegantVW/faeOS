@@ -601,9 +601,13 @@ int main(int argc, char **argv)
             for (notif_t *n = notifs; n; n = n->next)
                 if (n->deadline && (!best || n->deadline < best))
                     best = n->deadline;
-            timeout = best ? best - now_ms() : -1;
-            if (timeout < 0) timeout = 0;
-            else if (timeout > 60000) timeout = 60000;
+            if (best) {
+                timeout = best - now_ms();
+                if (timeout < 0) timeout = 0;
+                else if (timeout > 60000) timeout = 60000;
+            } else {
+                timeout = -1;   /* no pending expirations: block until an event */
+            }
         }
 
         fds[0].fd = xfd;
